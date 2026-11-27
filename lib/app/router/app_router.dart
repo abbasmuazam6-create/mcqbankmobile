@@ -1,0 +1,206 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../features/analytics/presentation/screens/analytics_screen.dart';
+import '../../features/auth/presentation/providers/auth_providers.dart';
+import '../../features/auth/presentation/screens/login_screen.dart';
+import '../../features/auth/presentation/screens/signup_screen.dart';
+import '../../features/home/presentation/screens/today_dashboard_screen.dart';
+import '../../features/mcq/presentation/curriculum/curriculum_tree_screen.dart';
+import '../../features/mcq/presentation/exam_simulator/exam_simulator_screen.dart';
+import '../../features/mcq/presentation/hub/study_hub_screen.dart';
+import '../../features/mcq/presentation/mistake_bank/mistake_bank_screen.dart';
+import '../../features/mcq/presentation/notes/formula_notes_screen.dart';
+import '../../features/mcq/presentation/practice/practice_screen.dart';
+import '../../features/mcq/presentation/test_builder/test_builder_screen.dart';
+import '../../features/mcq/presentation/vault/custom_mcq_creator_screen.dart';
+import '../../features/mcq/presentation/vault/vault_screen.dart';
+import '../../features/planner/presentation/screens/focus_timer_screen.dart';
+import '../../features/planner/presentation/screens/study_planner_screen.dart';
+import '../../features/profile/presentation/screens/profile_sync_screen.dart';
+import '../../features/video_hub/presentation/screens/video_list_screen.dart';
+import '../../features/video_hub/presentation/screens/video_player_screen.dart';
+import 'routes.dart';
+
+class _GoRouterRefreshStream extends ChangeNotifier {
+  _GoRouterRefreshStream(Stream<dynamic> stream) {
+    _subscription = stream.asBroadcastStream().listen((_) {
+      notifyListeners();
+    });
+  }
+
+  late final StreamSubscription<dynamic> _subscription;
+
+  @override
+  void dispose() {
+    _subscription.cancel();
+    super.dispose();
+  }
+}
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final authRepo = ref.watch(authRepositoryProvider);
+  final refreshListenable = _GoRouterRefreshStream(authRepo.authStateChanges());
+  ref.onDispose(refreshListenable.dispose);
+
+  return GoRouter(
+    initialLocation: AppRoutes.login,
+    refreshListenable: refreshListenable,
+    redirect: (context, state) {
+      final isSignedIn = authRepo.currentUser != null;
+      final loc = state.matchedLocation;
+      final isAuthRoute = loc == AppRoutes.login || loc == AppRoutes.signup;
+
+      if (!isSignedIn && !isAuthRoute) {
+        return AppRoutes.login;
+      }
+      if (isSignedIn && isAuthRoute) {
+        return AppRoutes.home;
+      }
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: AppRoutes.login,
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.signup,
+        builder: (context, state) => const SignupScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.mcqPractice,
+        builder: (context, state) => const PracticeScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.examSimulator,
+        builder: (context, state) => ExamSimulatorScreen(
+          nodeFilter: state.uri.queryParameters['nodeId'],
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.testBuilder,
+        builder: (context, state) => const TestBuilderScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.mcqVault,
+        builder: (context, state) => const VaultScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.customMcqCreator,
+        builder: (context, state) => const CustomMcqCreatorScreen(),
+      ),
+      GoRoute(
+        path: '/study/videos',
+        builder: (context, state) => const VideoListScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.videoPlayer,
+        builder: (context, state) => VideoPlayerScreen(
+          videoId: state.uri.queryParameters['videoId'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/planner',
+        builder: (context, state) => const StudyPlannerScreen(),
+      ),
+      GoRoute(
+        path: '/analytics',
+        builder: (context, state) => const AnalyticsScreen(),
+      ),
+      GoRoute(
+        path: '/study/mistakes',
+        builder: (context, state) => const MistakeBankScreen(),
+      ),
+      GoRoute(
+        path: '/study/curriculum',
+        builder: (context, state) => const CurriculumTreeScreen(),
+      ),
+      GoRoute(
+        path: '/study/notes',
+        builder: (context, state) => const FormulaNotesScreen(),
+      ),
+      GoRoute(
+        path: '/planner/focus',
+        builder: (context, state) {
+          final mins =
+              int.tryParse(state.uri.queryParameters['mins'] ?? '') ?? 25;
+          return FocusTimerScreen(initialMinutes: mins);
+        },
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return Scaffold(
+            body: navigationShell,
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: navigationShell.currentIndex,
+              onDestinationSelected: (index) {
+                navigationShell.goBranch(
+                  index,
+                  initialLocation: index == navigationShell.currentIndex,
+                );
+              },
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home),
+                  label: 'Home',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.quiz_outlined),
+                  selectedIcon: Icon(Icons.quiz),
+                  label: 'Study Hubs',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.calendar_today_outlined),
+                  selectedIcon: Icon(Icons.calendar_today),
+                  label: 'Planner',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.analytics_outlined),
+                  selectedIcon: Icon(Icons.analytics),
+                  label: 'Profile',
+                ),
+              ],
+            ),
+          );
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.home,
+                builder: (context, state) => const TodayDashboardScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.studyHub,
+                builder: (context, state) => const StudyHubScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.planner,
+                builder: (context, state) => const StudyPlannerScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.profile,
+                builder: (context, state) => const ProfileSyncScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  );
+});
