@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../app/theme/app_colors.dart';
 import '../../../../core/providers/core_providers.dart';
 
 class _DailyGoalStats {
@@ -28,20 +29,7 @@ final dailyGoalStatsProvider = FutureProvider<_DailyGoalStats>((ref) async {
   final activeDays = <DateTime>{};
 
   for (final a in attempts) {
-    final dynamic rawAttempt = a;
-    DateTime? parsedDate;
-    try {
-      final dynamic candidate = rawAttempt.createdAt ?? rawAttempt.answeredAt ?? rawAttempt.updatedAt;
-      if (candidate is DateTime) {
-        parsedDate = candidate.toLocal();
-      } else if (candidate is int) {
-        parsedDate = DateTime.fromMillisecondsSinceEpoch(candidate).toLocal();
-      }
-    } catch (_) {
-      parsedDate = now;
-    }
-
-    final dt = parsedDate ?? now;
+    final dt = a.attemptedAt.toLocal();
     final localDay = DateTime(dt.year, dt.month, dt.day);
     activeDays.add(localDay);
     if (!localDay.isBefore(todayStart)) {
@@ -74,36 +62,111 @@ class DailyGoalCard extends ConsumerWidget {
     final statsAsync = ref.watch(dailyGoalStatsProvider);
 
     return statsAsync.when(
-      data: (stats) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+      data: (stats) {
+        final done = stats.solvedToday >= stats.dailyTarget;
+        return Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [AppColors.brand, AppColors.brandDark],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(22),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Daily MCQ Target',
-                    style: Theme.of(context).textTheme.titleMedium,
+                  const Text(
+                    'Daily goal',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  Chip(
-                    avatar: const Icon(Icons.local_fire_department, size: 18),
-                    label: Text('${stats.streakDays}d streak'),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.local_fire_department,
+                          size: 16,
+                          color: Colors.amberAccent,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${stats.streakDays} day streak',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '${stats.solvedToday}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 40,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      '/ ${stats.dailyTarget} questions today',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  value: stats.progress,
+                  minHeight: 8,
+                  backgroundColor: Colors.white.withValues(alpha: 0.25),
+                  valueColor: const AlwaysStoppedAnimation(Colors.white),
+                ),
+              ),
               const SizedBox(height: 10),
-              LinearProgressIndicator(value: stats.progress),
-              const SizedBox(height: 8),
               Text(
-                '${stats.solvedToday} / ${stats.dailyTarget} questions solved today',
-                style: Theme.of(context).textTheme.bodyMedium,
+                done
+                    ? 'Goal reached. Great job today!'
+                    : '${stats.dailyTarget - stats.solvedToday} more to hit your goal',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  fontSize: 13,
+                ),
               ),
             ],
           ),
-        ),
-      ),
+        );
+      },
       loading: () => const Card(
         child: Padding(
           padding: EdgeInsets.all(16),

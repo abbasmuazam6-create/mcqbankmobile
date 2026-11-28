@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../app/theme/app_colors.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../domain/entities/question.dart';
 import '../providers/mcq_providers.dart';
@@ -9,10 +10,21 @@ class PracticeScreen extends ConsumerStatefulWidget {
     super.key,
     this.nodeFilter,
     this.difficultyFilter,
+    this.title,
+    this.limit = 20,
+    this.mistakesOnly = false,
   });
 
+  /// Subject / chapter / topic id to practice. Null means "all questions".
   final String? nodeFilter;
   final String? difficultyFilter;
+
+  /// Shown in the app bar, e.g. the chapter name.
+  final String? title;
+  final int limit;
+
+  /// Practice only the questions that are due in the mistake bank.
+  final bool mistakesOnly;
 
   @override
   ConsumerState<PracticeScreen> createState() => _PracticeScreenState();
@@ -21,7 +33,10 @@ class PracticeScreen extends ConsumerStatefulWidget {
 class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   List<Question> _questions = [];
   bool _loading = true;
+  bool _syncing = false;
+  bool _finished = false;
   int _currentIndex = 0;
+  int _correctCount = 0;
   int? _selectedOption;
   bool _submitted = false;
   DateTime _questionStartedAt = DateTime.now();
@@ -32,22 +47,49 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     _loadQuestions();
   }
 
+  String get _screenTitle {
+    final t = widget.title?.trim();
+    if (t != null && t.isNotEmpty) return t;
+    if (widget.mistakesOnly) return 'Mistake Review';
+    return 'Practice';
+  }
+
   Future<void> _loadQuestions() async {
     final repo = ref.read(mcqRepositoryProvider);
-    final list = await repo.getQuestions(
-      chapter: widget.nodeFilter,
-      difficulty: widget.difficultyFilter,
-      limit: 20,
-    );
+    final list = widget.mistakesOnly
+        ? await repo.getDueMistakeQuestions(limit: widget.limit)
+        : await repo.getQuestions(
+            chapter: widget.nodeFilter,
+            difficulty: widget.difficultyFilter,
+            limit: widget.limit,
+          );
     if (!mounted) return;
     setState(() {
       _questions = list;
       _loading = false;
+      _finished = false;
       _currentIndex = 0;
+      _correctCount = 0;
       _selectedOption = null;
       _submitted = false;
       _questionStartedAt = DateTime.now();
     });
+  }
+
+  Future<void> _syncAndReload() async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    try {
+      await ref.read(syncEngineProvider).syncNow();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not sync. Check your connection.')),
+        );
+      }
+    }
+    await _loadQuestions();
+    if (mounted) setState(() => _syncing = false);
   }
 
   Future<void> _submitCurrent() async {
@@ -55,17 +97,21 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     final question = _questions[_currentIndex];
     final elapsedSec = DateTime.now().difference(_questionStartedAt).inSeconds;
     final attemptId = 'att_${DateTime.now().microsecondsSinceEpoch}';
+    final isCorrect = _selectedOption == question.correctIndex;
+
+    // Show the result immediately; saving happens in the background.
+    setState(() {
+      _submitted = true;
+      if (isCorrect) _correctCount += 1;
+    });
 
     await ref.read(submitAnswerUseCaseProvider).call(
-      attemptId: attemptId,
-      question: question,
-      selectedIndex: _selectedOption!,
-      mode: 'practice',
-      timeTakenSec: elapsedSec,
-    );
-
-    if (!mounted) return;
-    setState(() => _submitted = true);
+          attemptId: attemptId,
+          question: question,
+          selectedIndex: _selectedOption!,
+          mode: widget.mistakesOnly ? 'mistakes' : 'practice',
+          timeTakenSec: elapsedSec,
+        );
   }
 
   void _nextQuestion() {
@@ -77,130 +123,507 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
         _questionStartedAt = DateTime.now();
       });
     } else {
-      Navigator.of(context).pop();
+      setState(() => _finished = true);
     }
+  }
+
+  Future<void> _toggleBookmark(Question q) async {
+    final next = !q.isBookmarked;
+    await ref.read(mcqRepositoryProvider).toggleBookmark(
+          questionId: q.id,
+          isBookmarked: next,
+        );
+    if (!mounted) return;
+    setState(() {
+      _questions[_currentIndex] = Question(
+        id: q.id,
+        nodeId: q.nodeId,
+        nodeLevel: q.nodeLevel,
+        topicId: q.topicId,
+        path: q.path,
+        difficulty: q.difficulty,
+        prompt: q.prompt,
+        options: q.options,
+        correctIndex: q.correctIndex,
+        explanation: q.explanation,
+        isBookmarked: next,
+        bookmarkFolder: q.bookmarkFolder,
+      );
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    final hasQuestions = !_loading && _questions.isNotEmpty && !_finished;
+
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          _questions.isEmpty
-              ? 'Practice Mode'
-              : 'Practice (${_currentIndex + 1}/${_questions.length})',
-        ),
+        title: Text(_screenTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.sync),
-            tooltip: 'Sync now',
-            onPressed: () async {
-              await ref.read(syncEngineProvider).syncNow();
-              await _loadQuestions();
-            },
-          ),
+          if (hasQuestions)
+            IconButton(
+              tooltip: _questions[_currentIndex].isBookmarked
+                  ? 'Remove bookmark'
+                  : 'Bookmark question',
+              icon: Icon(
+                _questions[_currentIndex].isBookmarked
+                    ? Icons.bookmark
+                    : Icons.bookmark_border,
+              ),
+              onPressed: () => _toggleBookmark(_questions[_currentIndex]),
+            ),
         ],
+        bottom: hasQuestions
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(4),
+                child: LinearProgressIndicator(
+                  value: (_currentIndex + (_submitted ? 1 : 0)) /
+                      _questions.length,
+                  minHeight: 4,
+                ),
+              )
+            : null,
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _questions.isEmpty
-          ? Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('No local questions found yet.'),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: () async {
-                  await ref.read(syncEngineProvider).syncNow();
-                  await _loadQuestions();
-                },
-                child: const Text('Sync Questions from Firestore'),
+              ? _buildEmpty(context)
+              : _finished
+                  ? _buildSummary(context)
+                  : _buildQuestionView(context, _questions[_currentIndex]),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+
+  Widget _buildEmpty(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final String headline;
+    final String body;
+    if (widget.mistakesOnly) {
+      headline = 'No mistakes to review';
+      body = 'You are all caught up. Questions you get wrong will show up '
+          'here for spaced-repetition practice.';
+    } else if (widget.nodeFilter != null) {
+      headline = 'No questions here yet';
+      body = 'There are no downloaded questions for this topic. Sync to '
+          'fetch the latest ones, or pick another topic.';
+    } else {
+      headline = 'No questions downloaded';
+      body = 'Sync to download the question bank so you can practice, even '
+          'offline.';
+    }
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: scheme.primaryContainer,
+                shape: BoxShape.circle,
               ),
-            ],
-          ),
+              child: Icon(
+                widget.mistakesOnly
+                    ? Icons.verified_outlined
+                    : Icons.cloud_download_outlined,
+                size: 40,
+                color: scheme.onPrimaryContainer,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              headline,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              body,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 24),
+            if (!widget.mistakesOnly)
+              FilledButton.icon(
+                onPressed: _syncing ? null : _syncAndReload,
+                icon: _syncing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.sync),
+                label: Text(_syncing ? 'Syncing…' : 'Sync questions'),
+              ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              child: const Text('Go back'),
+            ),
+          ],
         ),
-      )
-          : _buildQuestionView(context, _questions[_currentIndex]),
+      ),
+    );
+  }
+
+  Widget _buildSummary(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final total = _questions.length;
+    final pct = total == 0 ? 0 : (_correctCount * 100 / total).round();
+    final Color color = pct >= 70
+        ? AppColors.success
+        : (pct >= 40 ? AppColors.warning : AppColors.danger);
+    final message = pct >= 80
+        ? 'Excellent work!'
+        : (pct >= 50 ? 'Good effort, keep going!' : 'Keep practicing, you will improve.');
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 140,
+              height: 140,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox(
+                    width: 140,
+                    height: 140,
+                    child: CircularProgressIndicator(
+                      value: total == 0 ? 0 : _correctCount / total,
+                      strokeWidth: 10,
+                      color: color,
+                      backgroundColor: scheme.surfaceContainerHighest,
+                    ),
+                  ),
+                  Text(
+                    '$pct%',
+                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              message,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '$_correctCount of $total correct',
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+            ),
+            const SizedBox(height: 32),
+            FilledButton.icon(
+              onPressed: () {
+                setState(() => _loading = true);
+                _loadQuestions();
+              },
+              icon: const Icon(Icons.replay),
+              label: const Text('Practice again'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildQuestionView(BuildContext context, Question question) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final isCorrect = _selectedOption == question.correctIndex;
+
+    return Column(
       children: [
-        Text(
-          'Difficulty: ${question.difficulty}',
-          style: Theme.of(context).textTheme.labelMedium,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          question.prompt,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 16),
-        RadioGroup<int>(
-          groupValue: _selectedOption,
-          onChanged: (val) {
-            if (_submitted) return;
-            setState(() => _selectedOption = val);
-          },
-          child: Column(
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             children: [
-              for (var i = 0; i < question.options.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: RadioListTile<int>(
-                    value: i,
-                    enabled: !_submitted,
-                    title: Text(question.options[i]),
-                    shape: RoundedRectangleBorder(
-                      side: BorderSide(color: Theme.of(context).dividerColor),
-                      borderRadius: BorderRadius.circular(8),
+              Row(
+                children: [
+                  Text(
+                    'Question ${_currentIndex + 1} of ${_questions.length}',
+                    style: textTheme.labelLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const Spacer(),
+                  _DifficultyChip(difficulty: question.difficulty),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Text(
+                    question.prompt,
+                    style: textTheme.titleMedium?.copyWith(
+                      height: 1.4,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
+              ),
+              const SizedBox(height: 16),
+              for (var i = 0; i < question.options.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _OptionTile(
+                    index: i,
+                    text: question.options[i],
+                    selected: _selectedOption == i,
+                    revealed: _submitted,
+                    isCorrectOption: i == question.correctIndex,
+                    onTap: _submitted
+                        ? null
+                        : () => setState(() => _selectedOption = i),
+                  ),
+                ),
+              if (_submitted) ...[
+                const SizedBox(height: 6),
+                _FeedbackCard(
+                  correct: isCorrect,
+                  correctText: question.options[question.correctIndex],
+                  explanation: question.explanation,
+                ),
+              ],
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        if (!_submitted)
-          FilledButton(
-            onPressed: _selectedOption == null ? null : _submitCurrent,
-            child: const Text('Check Answer'),
-          )
-        else ...[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _selectedOption == question.correctIndex
-                        ? 'Correct!'
-                        : 'Incorrect — Correct option: ${question.options[question.correctIndex]}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: _submitted
+                ? FilledButton(
+                    onPressed: _nextQuestion,
+                    child: Text(
+                      _currentIndex + 1 < _questions.length
+                          ? 'Next question'
+                          : 'See results',
+                    ),
+                  )
+                : FilledButton(
+                    onPressed: _selectedOption == null ? null : _submitCurrent,
+                    child: const Text('Check answer'),
                   ),
-                  if (question.explanation.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(question.explanation),
-                  ],
-                ],
-              ),
-            ),
           ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _nextQuestion,
-            child: Text(
-              _currentIndex + 1 < _questions.length ? 'Next Question' : 'Finish Session',
-            ),
-          ),
-        ],
+        ),
       ],
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Small building blocks
+// -----------------------------------------------------------------------------
+
+class _DifficultyChip extends StatelessWidget {
+  const _DifficultyChip({required this.difficulty});
+
+  final String difficulty;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = difficulty.toLowerCase();
+    final color = d == 'easy'
+        ? AppColors.success
+        : (d == 'hard' ? AppColors.danger : AppColors.warning);
+    final label = d.isEmpty ? 'Medium' : d[0].toUpperCase() + d.substring(1);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _OptionTile extends StatelessWidget {
+  const _OptionTile({
+    required this.index,
+    required this.text,
+    required this.selected,
+    required this.revealed,
+    required this.isCorrectOption,
+    required this.onTap,
+  });
+
+  final int index;
+  final String text;
+  final bool selected;
+  final bool revealed;
+  final bool isCorrectOption;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    Color border = scheme.outlineVariant;
+    Color fill = scheme.surface;
+    Color badge = scheme.surfaceContainerHighest;
+    Color badgeText = scheme.onSurfaceVariant;
+    IconData? trailing;
+
+    if (revealed) {
+      if (isCorrectOption) {
+        border = AppColors.success;
+        fill = AppColors.success.withValues(alpha: 0.10);
+        badge = AppColors.success;
+        badgeText = Colors.white;
+        trailing = Icons.check_circle;
+      } else if (selected) {
+        border = AppColors.danger;
+        fill = AppColors.danger.withValues(alpha: 0.10);
+        badge = AppColors.danger;
+        badgeText = Colors.white;
+        trailing = Icons.cancel;
+      }
+    } else if (selected) {
+      border = scheme.primary;
+      fill = scheme.primaryContainer.withValues(alpha: 0.5);
+      badge = scheme.primary;
+      badgeText = scheme.onPrimary;
+    }
+
+    return Material(
+      color: fill,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: border,
+              width: (selected || (revealed && isCorrectOption)) ? 2 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: badge, shape: BoxShape.circle),
+                child: Text(
+                  String.fromCharCode(65 + index),
+                  style: TextStyle(
+                    color: badgeText,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  text,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ),
+              if (trailing != null) ...[
+                const SizedBox(width: 8),
+                Icon(
+                  trailing,
+                  color: isCorrectOption ? AppColors.success : AppColors.danger,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedbackCard extends StatelessWidget {
+  const _FeedbackCard({
+    required this.correct,
+    required this.correctText,
+    required this.explanation,
+  });
+
+  final bool correct;
+  final String correctText;
+  final String explanation;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = correct ? AppColors.success : AppColors.danger;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(correct ? Icons.check_circle : Icons.info, color: color),
+              const SizedBox(width: 8),
+              Text(
+                correct ? 'Correct!' : 'Not quite',
+                style: textTheme.titleMedium?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          if (!correct) ...[
+            const SizedBox(height: 8),
+            Text('Correct answer: $correctText', style: textTheme.bodyMedium),
+          ],
+          if (explanation.trim().isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              explanation,
+              style: textTheme.bodyMedium?.copyWith(height: 1.4),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

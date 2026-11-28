@@ -63,7 +63,15 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       } catch (_) {}
       if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = e.message ?? 'Registration failed (${e.code})');
+      setState(() {
+        _error = switch (e.code) {
+          'email-already-in-use' => 'An account with this email already exists. Try signing in.',
+          'weak-password' => 'Please choose a stronger password (6+ characters).',
+          'invalid-email' => 'That email address does not look right.',
+          'network-request-failed' => 'No internet connection. Please check your network.',
+          _ => e.message ?? 'Registration failed (${e.code})',
+        };
+      });
     } on FirebaseException catch (e) {
       setState(() => _error = e.message ?? 'Firestore profile error (${e.code})');
     } catch (e) {
@@ -89,6 +97,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 children: [
                   AuthFormField(
                     controller: _nameCtrl,
+                    icon: Icons.person_outline,
                     label: 'Full Name',
                     autofillHints: const [AutofillHints.name],
                     validator: (v) =>
@@ -99,6 +108,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   const SizedBox(height: 12),
                   AuthFormField(
                     controller: _emailCtrl,
+                    icon: Icons.mail_outline,
                     label: 'Email',
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.email],
@@ -110,6 +120,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                   const SizedBox(height: 12),
                   AuthFormField(
                     controller: _passwordCtrl,
+                    icon: Icons.lock_outline,
                     label: 'Password',
                     obscureText: true,
                     autofillHints: const [AutofillHints.newPassword],
@@ -141,7 +152,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       width: 20,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                        : const Text('Register & Sync'),
+                        : const Text('Create account'),
                   ),
                 ],
               ),

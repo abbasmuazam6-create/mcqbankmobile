@@ -11,7 +11,9 @@ final curriculumNodesStreamProvider = StreamProvider<List<db.CurriculumNode>>((r
 });
 
 class CurriculumTreeScreen extends ConsumerStatefulWidget {
-  const CurriculumTreeScreen({super.key});
+  const CurriculumTreeScreen({super.key, this.initialSubjectId});
+
+  final String? initialSubjectId;
 
   @override
   ConsumerState<CurriculumTreeScreen> createState() => _CurriculumTreeScreenState();
@@ -21,12 +23,18 @@ class _CurriculumTreeScreenState extends ConsumerState<CurriculumTreeScreen> {
   String? _selectedSubjectId;
 
   @override
+  void initState() {
+    super.initState();
+    _selectedSubjectId = widget.initialSubjectId;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final nodesAsync = ref.watch(curriculumNodesStreamProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Curriculum Explorer'),
+        title: const Text('Chapters & Topics'),
         actions: [
           IconButton(
             icon: const Icon(Icons.sync),
@@ -99,6 +107,23 @@ class _CurriculumTreeScreenState extends ConsumerState<CurriculumTreeScreen> {
                 ),
                 const SizedBox(height: 16),
               ],
+              if (currentSubjectId != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      final subject = subjects
+                          .where((n) => n.id == currentSubjectId)
+                          .firstOrNull;
+                      final name = subject?.title ?? '';
+                      context.push(
+                        '${AppRoutes.mcqPractice}?nodeId=${Uri.encodeComponent(currentSubjectId)}&title=${Uri.encodeComponent(name)}',
+                      );
+                    },
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('Practice entire subject'),
+                  ),
+                ),
               if (chapters.isEmpty)
                 const Card(
                   child: ListTile(
@@ -122,7 +147,7 @@ class _CurriculumTreeScreenState extends ConsumerState<CurriculumTreeScreen> {
                         icon: const Icon(Icons.play_circle_outline),
                         tooltip: 'Practice Chapter',
                         onPressed: () => context.push(
-                          '${AppRoutes.mcqPractice}?nodeId=${Uri.encodeComponent(chapter.id)}',
+                          '${AppRoutes.mcqPractice}?nodeId=${Uri.encodeComponent(chapter.id)}&title=${Uri.encodeComponent(chapter.title)}',
                         ),
                       ),
                       children: [
@@ -130,7 +155,7 @@ class _CurriculumTreeScreenState extends ConsumerState<CurriculumTreeScreen> {
                           leading: const Icon(Icons.quiz_outlined),
                           title: const Text('Practice All Chapter MCQs'),
                           onTap: () => context.push(
-                            '${AppRoutes.mcqPractice}?nodeId=${Uri.encodeComponent(chapter.id)}',
+                            '${AppRoutes.mcqPractice}?nodeId=${Uri.encodeComponent(chapter.id)}&title=${Uri.encodeComponent(chapter.title)}',
                           ),
                         ),
                         ...topics.map(
@@ -141,7 +166,7 @@ class _CurriculumTreeScreenState extends ConsumerState<CurriculumTreeScreen> {
                             ),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () => context.push(
-                              '${AppRoutes.mcqPractice}?nodeId=${Uri.encodeComponent(topic.id)}',
+                              '${AppRoutes.mcqPractice}?nodeId=${Uri.encodeComponent(topic.id)}&title=${Uri.encodeComponent(topic.title)}',
                             ),
                           ),
                         ),

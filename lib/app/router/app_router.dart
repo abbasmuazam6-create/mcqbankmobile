@@ -71,7 +71,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.mcqPractice,
-        builder: (context, state) => const PracticeScreen(),
+        builder: (context, state) {
+          final q = state.uri.queryParameters;
+          final nodeId = q['nodeId'];
+          return PracticeScreen(
+            // A new key per selection guarantees a fresh session instead of
+            // reusing the state of a previously opened quiz.
+            key: ValueKey('practice:${state.uri}'),
+            nodeFilter: (nodeId == null || nodeId.isEmpty) ? null : nodeId,
+            title: q['title'],
+            difficultyFilter: q['difficulty'],
+            limit: int.tryParse(q['limit'] ?? '') ?? 20,
+            mistakesOnly: q['mode'] == 'mistakes',
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.examSimulator,
@@ -115,7 +128,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/study/curriculum',
-        builder: (context, state) => const CurriculumTreeScreen(),
+        builder: (context, state) => CurriculumTreeScreen(
+          initialSubjectId: state.uri.queryParameters['subjectId'],
+        ),
       ),
       GoRoute(
         path: '/study/notes',
@@ -148,9 +163,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   label: 'Home',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.quiz_outlined),
-                  selectedIcon: Icon(Icons.quiz),
-                  label: 'Study Hubs',
+                  icon: Icon(Icons.menu_book_outlined),
+                  selectedIcon: Icon(Icons.menu_book),
+                  label: 'Study',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.calendar_today_outlined),
@@ -158,8 +173,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   label: 'Planner',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.analytics_outlined),
-                  selectedIcon: Icon(Icons.analytics),
+                  icon: Icon(Icons.person_outline),
+                  selectedIcon: Icon(Icons.person),
                   label: 'Profile',
                 ),
               ],

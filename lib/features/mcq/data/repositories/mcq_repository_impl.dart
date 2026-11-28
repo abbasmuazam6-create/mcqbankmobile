@@ -48,6 +48,8 @@ class McqRepositoryImpl implements McqRepository {
         query.where((q) => q.id.isNotIn(attemptedIds));
       }
     }
+    // Random order so repeated sessions on the same topic are not identical.
+    query.orderBy([(q) => OrderingTerm.random()]);
     if (limit != null) {
       query.limit(limit);
     }

@@ -46,7 +46,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         await ref.read(syncEngineProvider).syncNow();
       } catch (_) {}
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = e.message ?? 'Sign-in failed (${e.code})');
+      setState(() => _error = _friendlyError(e));
     } catch (e) {
       setState(() => _error = e.toString());
     } finally {
@@ -54,11 +54,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  String _friendlyError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'invalid-credential':
+      case 'wrong-password':
+      case 'user-not-found':
+        return 'Incorrect email or password.';
+      case 'invalid-email':
+        return 'That email address does not look right.';
+      case 'user-disabled':
+        return 'This account has been disabled.';
+      case 'too-many-requests':
+        return 'Too many attempts. Please wait a moment and try again.';
+      case 'network-request-failed':
+        return 'No internet connection. Please check your network.';
+      default:
+        return e.message ?? 'Sign-in failed (${e.code})';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Sign In')),
-      body: Center(
+      body: SafeArea(
+        child: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: ConstrainedBox(
@@ -68,8 +90,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: scheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Icon(
+                        Icons.school_rounded,
+                        size: 40,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Welcome back',
+                    textAlign: TextAlign.center,
+                    style: textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Sign in to continue your preparation',
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
                   AuthFormField(
                     controller: _emailCtrl,
+                    icon: Icons.mail_outline,
                     label: 'Email',
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.email],
@@ -81,6 +135,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const SizedBox(height: 12),
                   AuthFormField(
                     controller: _passwordCtrl,
+                    icon: Icons.lock_outline,
                     label: 'Password',
                     obscureText: true,
                     autofillHints: const [AutofillHints.password],
@@ -91,9 +146,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
-                    Text(
-                      _error!,
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: scheme.errorContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(color: scheme.onErrorContainer),
+                      ),
                     ),
                   ],
                   const SizedBox(height: 16),
@@ -116,12 +178,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         builder: (_) => const SignupScreen(),
                       ),
                     ),
-                    child: const Text('Create Student Account'),
+                    child: const Text('New here? Create an account'),
                   ),
                 ],
               ),
             ),
           ),
+        ),
         ),
       ),
     );

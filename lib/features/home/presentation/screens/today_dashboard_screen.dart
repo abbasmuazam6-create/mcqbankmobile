@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../app/router/routes.dart';
+import '../../../../app/theme/app_colors.dart';
 import '../../../../core/database/app_database.dart' as db;
 import '../../../../core/providers/core_providers.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
@@ -53,11 +54,49 @@ class TodayDashboardScreen extends ConsumerStatefulWidget {
 
 class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen> {
   bool _signingOut = false;
+  bool _syncing = false;
+
+  Future<void> _sync() async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    try {
+      await ref.read(syncEngineProvider).syncNow();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not sync. Check your connection.')),
+        );
+      }
+    }
+    ref.invalidate(todayDashboardProvider);
+    if (mounted) setState(() => _syncing = false);
+  }
 
   Future<void> _onLogout() async {
     if (_signingOut) return;
-    setState(() => _signingOut = true);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text(
+          'Unsynced progress stays on this device until you sign in again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(100, 44)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Log out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
 
+    setState(() => _signingOut = true);
     try {
       await ref.read(signOutUseCaseProvider)();
     } catch (e) {
@@ -66,36 +105,58 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen> {
         SnackBar(content: Text('Logout failed: $e')),
       );
     } finally {
-      if (mounted) {
-        setState(() => _signingOut = false);
-      }
+      if (mounted) setState(() => _signingOut = false);
     }
+  }
+
+  String _greeting() {
+    final h = DateTime.now().hour;
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
   }
 
   @override
   Widget build(BuildContext context) {
     final dashAsync = ref.watch(todayDashboardProvider);
+    final authUser = ref.watch(authStateChangesProvider).valueOrNull;
+    final firstName = (authUser?.name ?? '').trim().split(' ').first;
+    final textTheme = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('TopperHub'),
+        toolbarHeight: 72,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _greeting(),
+              style: textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            Text(
+              firstName.isEmpty ? 'Student' : firstName,
+              style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.sync),
+            icon: _syncing
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync),
             tooltip: 'Sync now',
-            onPressed: () async {
-              await ref.read(syncEngineProvider).syncNow();
-              ref.invalidate(todayDashboardProvider);
-            },
+            onPressed: _syncing ? null : _sync,
           ),
           IconButton(
-            icon: _signingOut
-                ? const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-                : const Icon(Icons.logout),
+            icon: const Icon(Icons.logout),
             tooltip: 'Log out',
             onPressed: _signingOut ? null : _onLogout,
           ),
@@ -103,170 +164,194 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen> {
       ),
       body: dashAsync.when(
         data: (snap) => RefreshIndicator(
-          onRefresh: () async {
-            await ref.read(syncEngineProvider).syncNow();
-            ref.invalidate(todayDashboardProvider);
-          },
+          onRefresh: _sync,
           child: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
             children: [
               const DailyGoalCard(),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   Expanded(
                     child: _StatTile(
-                      label: 'Due Mistakes',
+                      label: 'Due mistakes',
                       value: '${snap.dueMistakes}',
                       icon: Icons.psychology_alt_outlined,
-                      onTap: () => context.push('/study/mistakes'),
+                      color: snap.dueMistakes > 0
+                          ? AppColors.danger
+                          : AppColors.success,
+                      onTap: () => context.push(
+                        '${AppRoutes.mcqPractice}?mode=mistakes&title=Mistake%20Review',
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: _StatTile(
-                      label: 'Offline Bank',
-                      value: '${snap.totalQuestions} Qs',
+                      label: 'Questions offline',
+                      value: '${snap.totalQuestions}',
                       icon: Icons.offline_pin_outlined,
+                      color: AppColors.brand,
                       onTap: () => context.push(AppRoutes.mcqPractice),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Questions (${snap.totalQuestions})',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  TextButton(
-                    onPressed: () => context.push(AppRoutes.mcqPractice),
-                    child: const Text('Practice All'),
-                  ),
-                ],
-              ),
-              if (snap.sampleQuestions.isEmpty)
-                const Card(
+              if (snap.totalQuestions == 0) ...[
+                const SizedBox(height: 14),
+                Card(
+                  color: scheme.primaryContainer,
                   child: ListTile(
-                    leading: Icon(Icons.quiz_outlined),
-                    title: Text('No questions loaded yet'),
-                    subtitle: Text('Tap Sync above or pull down to fetch questions.'),
-                  ),
-                )
-              else
-                ...snap.sampleQuestions.map(
-                      (q) => Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.help_outline),
-                      title: Text(
-                        q.prompt,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text('Tap to practice'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.push(AppRoutes.mcqPractice),
+                    leading: Icon(
+                      Icons.cloud_download_outlined,
+                      color: scheme.onPrimaryContainer,
                     ),
+                    title: Text(
+                      'Download your questions',
+                      style: TextStyle(
+                        color: scheme.onPrimaryContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Tap to sync so you can practice offline.',
+                      style: TextStyle(color: scheme.onPrimaryContainer),
+                    ),
+                    onTap: _sync,
                   ),
                 ),
-              const SizedBox(height: 16),
+              ],
+              const SizedBox(height: 24),
               Text(
-                'Quick Actions',
-                style: Theme.of(context).textTheme.titleMedium,
+                'Jump in',
+                style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              const SizedBox(height: 12),
+              GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 0.95,
                 children: [
-                  ActionChip(
-                    avatar: const Icon(Icons.play_arrow, size: 18),
-                    label: const Text('Practice MCQs'),
-                    onPressed: () => context.push(AppRoutes.mcqPractice),
+                  _ActionTile(
+                    icon: Icons.play_arrow_rounded,
+                    label: 'Practice',
+                    color: AppColors.brand,
+                    onTap: () => context.push(AppRoutes.mcqPractice),
                   ),
-                  ActionChip(
-                    avatar: const Icon(Icons.timer_outlined, size: 18),
-                    label: const Text('Exam Simulator'),
-                    onPressed: () => context.push(AppRoutes.examSimulator),
+                  _ActionTile(
+                    icon: Icons.timer_outlined,
+                    label: 'Exam',
+                    color: AppColors.warning,
+                    onTap: () => context.push(AppRoutes.examSimulator),
                   ),
-                  ActionChip(
-                    avatar: const Icon(Icons.tune, size: 18),
-                    label: const Text('Custom Test'),
-                    onPressed: () => context.push(AppRoutes.testBuilder),
+                  _ActionTile(
+                    icon: Icons.tune,
+                    label: 'Custom test',
+                    color: AppColors.accent,
+                    onTap: () => context.push(AppRoutes.testBuilder),
                   ),
-                  ActionChip(
-                    avatar: const Icon(Icons.video_library_outlined, size: 18),
-                    label: const Text('Video Lectures'),
-                    onPressed: () => context.push('/study/videos'),
+                  _ActionTile(
+                    icon: Icons.video_library_outlined,
+                    label: 'Videos',
+                    color: const Color(0xFFEC4899),
+                    onTap: () => context.push('/study/videos'),
                   ),
-                  ActionChip(
-                    avatar: const Icon(Icons.bookmarks_outlined, size: 18),
-                    label: const Text('Offline Vault'),
-                    onPressed: () => context.push(AppRoutes.mcqVault),
+                  _ActionTile(
+                    icon: Icons.bookmarks_outlined,
+                    label: 'Vault',
+                    color: const Color(0xFF8B5CF6),
+                    onTap: () => context.push(AppRoutes.mcqVault),
                   ),
-                  ActionChip(
-                    avatar: const Icon(Icons.bar_chart_outlined, size: 18),
-                    label: const Text('Analytics'),
-                    onPressed: () => context.push('/analytics'),
+                  _ActionTile(
+                    icon: Icons.bar_chart_rounded,
+                    label: 'Analytics',
+                    color: const Color(0xFF0EA5E9),
+                    onTap: () => context.push('/analytics'),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'Today\'s Study Blocks',
-                    style: Theme.of(context).textTheme.titleMedium,
+                    'Up next',
+                    style: textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   TextButton(
                     onPressed: () => context.go('/planner'),
-                    child: const Text('Open Planner'),
+                    child: const Text('Planner'),
                   ),
                 ],
               ),
               if (snap.upcomingBlocks.isEmpty)
-                const Card(
+                Card(
                   child: ListTile(
-                    title: Text('No blocks scheduled for today'),
-                    subtitle: Text('Open Planner to schedule a focused session.'),
+                    leading: const Icon(Icons.event_available_outlined),
+                    title: const Text('Nothing scheduled'),
+                    subtitle: const Text('Plan a study session in the Planner.'),
+                    onTap: () => context.go('/planner'),
                   ),
                 )
               else
                 ...snap.upcomingBlocks.map(
-                      (b) => Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.schedule),
-                      title: Text(b.title),
-                      subtitle: Text(b.actionTargetId),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => context.push(AppRoutes.mcqPractice),
+                  (b) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Card(
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: scheme.primaryContainer,
+                          child: Icon(
+                            Icons.schedule,
+                            color: scheme.onPrimaryContainer,
+                          ),
+                        ),
+                        title: Text(
+                          b.title,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          '${b.startAt.toLocal().hour.toString().padLeft(2, '0')}:'
+                          '${b.startAt.toLocal().minute.toString().padLeft(2, '0')}'
+                          ' · ${b.endAt.difference(b.startAt).inMinutes} min',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.go('/planner'),
+                      ),
                     ),
                   ),
                 ),
-              const SizedBox(height: 12),
-              Card(
-                child: ListTile(
-                  leading: Icon(
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Icon(
                     snap.pendingSyncCount == 0
                         ? Icons.cloud_done_outlined
                         : Icons.cloud_upload_outlined,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
                   ),
-                  title: Text(
+                  const SizedBox(width: 8),
+                  Text(
                     snap.pendingSyncCount == 0
-                        ? 'All offline progress synced'
-                        : '${snap.pendingSyncCount} items waiting to sync',
+                        ? 'All progress synced'
+                        : '${snap.pendingSyncCount} change${snap.pendingSyncCount == 1 ? '' : 's'} waiting to sync',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
-                  subtitle: const Text('Pull down anytime to sync deltas'),
-                ),
+                ],
               ),
             ],
           ),
         ),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Error: $e')),
+        error: (e, _) => Center(child: Text('Something went wrong: $e')),
       ),
     );
   }
@@ -277,12 +362,14 @@ class _StatTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    required this.color,
     required this.onTap,
   });
 
   final String label;
   final String value;
   final IconData icon;
+  final Color color;
   final VoidCallback onTap;
 
   @override
@@ -290,18 +377,73 @@ class _StatTile extends StatelessWidget {
     return Card(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon),
-              const SizedBox(height: 8),
-              Text(value, style: Theme.of(context).textTheme.titleLarge),
-              Text(label, style: Theme.of(context).textTheme.labelMedium),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: color, size: 22),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                value,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionTile extends StatelessWidget {
+  const _ActionTile({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: color.withValues(alpha: 0.10),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: color, size: 30),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+          ],
         ),
       ),
     );
