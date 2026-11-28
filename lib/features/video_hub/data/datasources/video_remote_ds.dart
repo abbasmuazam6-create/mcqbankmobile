@@ -7,16 +7,19 @@ class VideoRemoteDataSource {
 
   static const String _collection = 'videos';
 
-  Future<List<dynamic>> fetchVideos({
+  Map<String, dynamic> _withId(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final data = Map<String, dynamic>.from(doc.data() ?? const {});
+    data['id'] = doc.id;
+    return data;
+  }
+
+  /// Fetches videos. Filtering by chapter is done on the client because lecture
+  /// documents store the chapter under either `chapterId` or `nodeId`.
+  Future<List<Map<String, dynamic>>> fetchVideos({
     String? chapterId,
     DateTime? updatedAfter,
   }) async {
-    var query = _firestore.collection(_collection).where('id', isNotEqualTo: '');
-
-    if (chapterId != null && chapterId.isNotEmpty) {
-      query = query.where('chapterId', isEqualTo: chapterId);
-    }
-
+    Query<Map<String, dynamic>> query = _firestore.collection(_collection);
     if (updatedAfter != null) {
       query = query.where(
         'updatedAt',
@@ -25,10 +28,19 @@ class VideoRemoteDataSource {
     }
 
     final snapshot = await query.get();
-    return snapshot.docs.map((doc) {
-      final data = Map<String, dynamic>.from(doc.data());
-      data['id'] ??= doc.id;
-      return data;
-    }).toList();
+    final rows = snapshot.docs.map(_withId).toList();
+    if (chapterId == null || chapterId.isEmpty) return rows;
+
+    return rows
+        .where((r) =>
+            r['chapterId']?.toString() == chapterId ||
+            r['nodeId']?.toString() == chapterId)
+        .toList();
+  }
+
+  Future<Map<String, dynamic>?> fetchVideo(String id) async {
+    final doc = await _firestore.collection(_collection).doc(id).get();
+    if (!doc.exists) return null;
+    return _withId(doc);
   }
 }

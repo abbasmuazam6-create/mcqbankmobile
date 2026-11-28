@@ -20,19 +20,35 @@ abstract interface class SyncRemoteGateway {
   Future<void> pullLatestDeltas();
 }
 
+/// Thrown by [SyncEngine.syncNow] when some queued changes could not be pushed.
+class SyncPartialFailure implements Exception {
+  SyncPartialFailure(this.failedCount, this.firstError);
+
+  final int failedCount;
+  final Object firstError;
+
+  @override
+  String toString() =>
+      'Could not upload $failedCount change(s): $firstError';
+}
+
 class SyncEngine {
   SyncEngine({
     required db.AppDatabase database,
     required SyncRemoteGateway remoteGateway,
     required ConnectivityService connectivity,
+    this.maxRetries = 8,
   })  : _db = database,
         _remote = remoteGateway,
         _connectivity = connectivity;
 
+  /// Items that failed this many times stay in the queue but are skipped, so
+  /// one poisoned item can't block the rest forever. They remain visible in the
+  /// sync queue sheet where the student can remove them.
+  final int maxRetries;
+
   final db.AppDatabase _db;
   final SyncRemoteGateway _remote;
-  // Kept for future connectivity gating; check ConnectivityService's exact API.
-  // ignore: unused_field
   final ConnectivityService _connectivity;
 
   bool _isSyncing = false;
@@ -43,11 +59,17 @@ class SyncEngine {
       debugPrint('SyncEngine: skipped because user is not signed in.');
       return;
     }
+    if (!await _connectivity.isOnline()) {
+      debugPrint('SyncEngine: skipped because the device is offline.');
+      return;
+    }
 
     _isSyncing = true;
     try {
-      await _pushPendingQueue();
+      final pushError = await _pushPendingQueue();
+      // Pull even if some pushes failed, so the catalog still refreshes.
       await _remote.pullLatestDeltas();
+      if (pushError != null) throw pushError;
     } catch (e, st) {
       debugPrint('SyncEngine.syncNow failed: $e\n$st');
       rethrow;
@@ -56,9 +78,16 @@ class SyncEngine {
     }
   }
 
-  Future<void> _pushPendingQueue() async {
-    final pending = await _db.select(_db.syncQueueItems).get();
+  Future<SyncPartialFailure?> _pushPendingQueue() async {
+    final pending = await (_db.select(_db.syncQueueItems)
+          ..orderBy([(t) => OrderingTerm.asc(t.queueId)]))
+        .get();
+
+    var failed = 0;
+    Object? firstError;
+
     for (final item in pending) {
+      if (item.retryCount >= maxRetries) continue;
       try {
         final pushed = await _remote.pushQueueItem(
           entityType: item.entityType,
@@ -67,11 +96,29 @@ class SyncEngine {
           payloadJson: item.payloadJson,
         );
         if (pushed) {
-          await _db.delete(_db.syncQueueItems).delete(item);
+          await (_db.delete(_db.syncQueueItems)
+                ..where((t) => t.queueId.equals(item.queueId)))
+              .go();
+        } else {
+          failed++;
+          firstError ??= 'item ${item.entityType}/${item.entityId} was rejected';
+          await _bumpRetry(item);
         }
       } catch (e) {
         debugPrint('SyncEngine: failed pushing queue item: $e');
+        failed++;
+        firstError ??= e;
+        await _bumpRetry(item);
       }
     }
+
+    if (failed == 0) return null;
+    return SyncPartialFailure(failed, firstError!);
+  }
+
+  Future<void> _bumpRetry(db.SyncQueueItem item) {
+    return (_db.update(_db.syncQueueItems)
+          ..where((t) => t.queueId.equals(item.queueId)))
+        .write(db.SyncQueueItemsCompanion(retryCount: Value(item.retryCount + 1)));
   }
 }

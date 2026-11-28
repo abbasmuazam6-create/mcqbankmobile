@@ -23,7 +23,7 @@ class UserModel extends AppUser {
       email: (data['email'] ?? fallbackEmail).toString(),
       name: (data['name'] ?? 'Student').toString(),
       role: (data['role'] ?? 'student').toString(),
-      active: data['active'] == true,
+      active: data['active'] as bool? ?? true,
     );
   }
 

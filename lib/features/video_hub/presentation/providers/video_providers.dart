@@ -44,8 +44,6 @@ FutureProvider.autoDispose.family<List<FirestoreVideoItem>, String?>(
       (ref, chapterId) async {
     final ds = ref.watch(videoRemoteDataSourceProvider);
     final rows = await ds.fetchVideos(chapterId: chapterId);
-    return rows
-        .map((row) => FirestoreVideoItem.fromMap(Map<String, dynamic>.from(row as Map)))
-        .toList();
+    return rows.map(FirestoreVideoItem.fromMap).toList();
   },
 );

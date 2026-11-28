@@ -57,8 +57,12 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
         await fbUser.updateDisplayName(cleanName);
       }
 
-      await ref.read(syncEngineProvider).syncNow();
-      if (mounted) Navigator.of(context).pop();
+      // Best-effort: signing in succeeded, so a sync problem (offline, rules)
+      // must not be reported as a login failure. main.dart also syncs on auth.
+      try {
+        await ref.read(syncEngineProvider).syncNow();
+      } catch (_) {}
+      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
     } on FirebaseAuthException catch (e) {
       setState(() => _error = e.message ?? 'Registration failed (${e.code})');
     } on FirebaseException catch (e) {
