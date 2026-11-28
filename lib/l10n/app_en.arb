@@ -1,0 +1,11 @@
+{
+  "@@locale": "en",
+  "appTitle": "TopperHub Student OS",
+  "@appTitle": { "description": "Application title" },
+  "syncNow": "Sync now",
+  "syncCompleted": "Sync completed",
+  "syncFailed": "Sync failed: {error}",
+  "@syncFailed": {
+    "placeholders": { "error": { "type": "String" } }
+  }
+}

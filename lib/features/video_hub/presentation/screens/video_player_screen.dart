@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 import '../../../../app/router/routes.dart';
 import '../../../../core/database/app_database.dart' as db;
 import '../../../../core/providers/core_providers.dart';
+import '../providers/video_providers.dart';
 import '../widgets/timestamp_note_widget.dart';
 
 class VideoPlayerScreen extends ConsumerStatefulWidget {
@@ -35,12 +36,45 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
 
   Future<void> _initPlayer() async {
     final database = ref.read(appDatabaseProvider);
-    final row = await (database.select(database.videos)
+    var row = await (database.select(database.videos)
       ..where((v) => v.id.equals(widget.videoId)))
         .getSingleOrNull();
 
+    // Videos listed straight from Firestore may not have been synced yet, so
+    // fetch the single document and cache it locally.
     if (row == null) {
-      if (mounted) setState(() => _error = 'Video not found locally.');
+      try {
+        final remote = await ref
+            .read(videoRemoteDataSourceProvider)
+            .fetchVideo(widget.videoId);
+        final url = (remote?['videoUrl'] ?? remote?['url'] ?? '').toString();
+        if (remote != null && url.isNotEmpty) {
+          final seconds =
+              ((remote['durationSec'] ?? remote['durationSeconds']) as num?)
+                      ?.toInt() ??
+                  0;
+          await database.into(database.videos).insertOnConflictUpdate(
+                db.VideosCompanion(
+                  id: Value(widget.videoId),
+                  title: Value((remote['title'] ?? 'Lecture').toString()),
+                  nodeId: Value(
+                    (remote['nodeId'] ?? remote['chapterId'] ?? '').toString(),
+                  ),
+                  videoUrl: Value(url),
+                  durationSec: Value(seconds),
+                ),
+              );
+          row = await (database.select(database.videos)
+                ..where((v) => v.id.equals(widget.videoId)))
+              .getSingleOrNull();
+        }
+      } catch (_) {
+        // Offline or permission problem: fall through to the error below.
+      }
+    }
+
+    if (row == null) {
+      if (mounted) setState(() => _error = 'Video not found.');
       return;
     }
 

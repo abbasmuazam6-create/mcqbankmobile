@@ -40,7 +40,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         email: _emailCtrl.text,
         password: _passwordCtrl.text,
       );
-      await ref.read(syncEngineProvider).syncNow();
+      // Best-effort: signing in succeeded, so a sync problem (offline, rules)
+      // must not be reported as a login failure. main.dart also syncs on auth.
+      try {
+        await ref.read(syncEngineProvider).syncNow();
+      } catch (_) {}
     } on FirebaseAuthException catch (e) {
       setState(() => _error = e.message ?? 'Sign-in failed (${e.code})');
     } catch (e) {
