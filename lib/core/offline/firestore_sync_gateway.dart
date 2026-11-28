@@ -80,6 +80,14 @@ class FirestoreSyncGateway implements SyncRemoteGateway {
     return DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
   }
 
+  /// Web catalogs use varied status words ('published', 'live', ...). Only
+  /// explicitly retired content is hidden; everything else counts as active.
+  String _normalizeStatus(dynamic raw) {
+    final v = (raw ?? 'active').toString().trim().toLowerCase();
+    const retired = {'archived', 'deleted', 'inactive', 'draft', 'disabled', 'hidden'};
+    return retired.contains(v) ? v : 'active';
+  }
+
   List<String> _stringList(dynamic raw) {
     if (raw is! List) return const [];
     return raw.map((e) => e.toString()).toList();
@@ -219,9 +227,10 @@ class FirestoreSyncGateway implements SyncRemoteGateway {
   /// `updatedAt` may be stored either as a Firestore Timestamp or as epoch
   /// milliseconds. A range query only matches values of the same type, so both
   /// forms are queried and merged.
-  Future<List<_Doc>> _querySince(String collectionName, int sinceMs) async {
+  Future<List<_Doc>> _querySince(String collectionName, int sinceMs,
+      {bool forceFull = false}) async {
     final col = _firestore.collection(collectionName);
-    if (sinceMs <= 0) {
+    if (sinceMs <= 0 || forceFull) {
       return (await col.get()).docs;
     }
 
@@ -257,7 +266,8 @@ class FirestoreSyncGateway implements SyncRemoteGateway {
   Future<void> _pullNodesDelta() async {
     const channel = 'nodes_tree';
     final sinceMs = await _loadCursorMs(channel);
-    final docs = await _querySince('nodes', sinceMs);
+    final localEmpty = (await _db.select(_db.curriculumNodes).get()).isEmpty;
+    final docs = await _querySince('nodes', sinceMs, forceFull: localEmpty);
     if (docs.isEmpty) return;
 
     var latestMs = sinceMs;
@@ -279,7 +289,7 @@ class FirestoreSyncGateway implements SyncRemoteGateway {
                 orderIndex: Value(
                   ((data['order'] ?? data['orderIndex']) as num?)?.toInt() ?? 0,
                 ),
-                status: Value((data['status'] ?? 'active').toString()),
+                status: Value(_normalizeStatus(data['status'])),
                 updatedAtMs: Value(updatedAtMs),
               ),
             );
@@ -292,7 +302,9 @@ class FirestoreSyncGateway implements SyncRemoteGateway {
   Future<void> _pullQuestionsDelta() async {
     const channel = 'questions_pack';
     final sinceMs = await _loadCursorMs(channel);
-    final docs = await _querySince('questions', sinceMs);
+    final localEmpty = (await _db.select(_db.questions).get()).isEmpty;
+    final docs = await _querySince('questions', sinceMs, forceFull: localEmpty);
+    debugPrint('FirestoreSyncGateway: questions fetched=${docs.length} since=$sinceMs');
     if (docs.isEmpty) return;
 
     var latestMs = sinceMs;
@@ -305,7 +317,7 @@ class FirestoreSyncGateway implements SyncRemoteGateway {
 
         // Non-active questions are still written (with their status) so that an
         // archived question stops being served locally; reads filter on status.
-        final status = (data['status'] ?? 'active').toString();
+        final status = _normalizeStatus(data['status']);
         final createdAtMs = _parseEpochMs(
           data['createdAt'],
           fallback: updatedAtMs,
@@ -343,7 +355,8 @@ class FirestoreSyncGateway implements SyncRemoteGateway {
   Future<void> _pullVideosDelta() async {
     const channel = 'videos_hub';
     final sinceMs = await _loadCursorMs(channel);
-    final docs = await _querySince('videos', sinceMs);
+    final localEmpty = (await _db.select(_db.videos).get()).isEmpty;
+    final docs = await _querySince('videos', sinceMs, forceFull: localEmpty);
     if (docs.isEmpty) return;
 
     var latestMs = sinceMs;
