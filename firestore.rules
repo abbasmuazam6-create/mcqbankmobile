@@ -164,6 +164,23 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // ---------- Leaderboard ----------
+    // Public ranking data (name + score only). Any active student can read the
+    // board; each student may only write their own entry; staff can manage all.
+    match /leaderboard/{entryId} {
+      allow read: if isActive();
+      allow create, update: if isActive() &&
+        (entryId == request.auth.uid || request.resource.data.uid == request.auth.uid);
+      allow delete: if isStaff();
+    }
+
+    // Weekly / monthly boards stored as leaderboard/{period}/entries/{uid}
+    match /leaderboard/{period}/entries/{entryId} {
+      allow read: if isActive();
+      allow create, update: if isActive() && entryId == request.auth.uid;
+      allow delete: if isStaff();
+    }
+
     // ---------- Imports ----------
     match /imports/{id} {
       allow read, write: if isStaff();
