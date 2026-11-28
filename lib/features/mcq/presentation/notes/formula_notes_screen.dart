@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/database/app_database.dart' as db;
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/widgets/empty_state.dart';
 
 final formulaNotesStreamProvider = StreamProvider<List<db.CustomMcq>>((ref) {
   final database = ref.watch(appDatabaseProvider);
@@ -126,8 +127,7 @@ class _FormulaNotesScreenState extends ConsumerState<FormulaNotesScreen> {
             child: TextField(
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Search formulas, subjects, or rules...',
-                border: OutlineInputBorder(),
+                hintText: 'Search formulas, subjects or rules',
               ),
               onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
             ),
@@ -144,8 +144,16 @@ class _FormulaNotesScreenState extends ConsumerState<FormulaNotesScreen> {
                 }).toList();
 
                 if (filtered.isEmpty) {
-                  return const Center(
-                    child: Text('No formula notes found. Tap "New Note" to add one.'),
+                  return EmptyState(
+                    icon: Icons.menu_book_outlined,
+                    title: _searchQuery.isEmpty
+                        ? 'No notes yet'
+                        : 'No notes match your search',
+                    message: _searchQuery.isEmpty
+                        ? 'Save formulas and key rules here for quick revision.'
+                        : null,
+                    actionLabel: _searchQuery.isEmpty ? 'Add first note' : null,
+                    onAction: _searchQuery.isEmpty ? _addFormulaNote : null,
                   );
                 }
 
@@ -157,7 +165,14 @@ class _FormulaNotesScreenState extends ConsumerState<FormulaNotesScreen> {
                     return Card(
                       margin: const EdgeInsets.only(bottom: 10),
                       child: ListTile(
-                        title: Text(item.prompt),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        title: Text(
+                          item.prompt,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
                         subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [

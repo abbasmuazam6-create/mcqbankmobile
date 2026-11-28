@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/topper_hub_theme.dart';
 import 'app_colors.dart';
 
 abstract final class AppTheme {
@@ -7,12 +8,30 @@ abstract final class AppTheme {
 
   static ThemeData _build(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
-    final scheme = ColorScheme.fromSeed(
+    final base = ColorScheme.fromSeed(
       seedColor: AppColors.brand,
       brightness: brightness,
     );
-    final background =
-        isDark ? AppColors.darkBackground : AppColors.lightBackground;
+    final scheme = base.copyWith(
+      primary: isDark ? TopperHubColors.indigo : TopperHubColors.indigoDeep,
+      surface: isDark ? TopperHubColors.darkSurface : TopperHubColors.lightSurface,
+      onSurface:
+          isDark ? TopperHubColors.darkTextPrimary : TopperHubColors.lightTextPrimary,
+      onSurfaceVariant: isDark
+          ? TopperHubColors.darkTextSecondary
+          : TopperHubColors.lightTextSecondary,
+      surfaceContainerHighest: isDark
+          ? TopperHubColors.darkSurfaceElevated
+          : TopperHubColors.lightSurfaceElevated,
+      primaryContainer:
+          isDark ? TopperHubColors.darkAvatarBg : TopperHubColors.lightAvatarBg,
+      onPrimaryContainer:
+          isDark ? TopperHubColors.darkAvatarFg : TopperHubColors.lightAvatarFg,
+      outlineVariant:
+          isDark ? const Color(0xFF26324D) : TopperHubColors.lightBorder,
+      error: TopperHubColors.rose,
+    );
+    final background = isDark ? TopperHubColors.darkBg : TopperHubColors.lightBg;
 
     final inputBorder = OutlineInputBorder(
       borderRadius: BorderRadius.circular(14),

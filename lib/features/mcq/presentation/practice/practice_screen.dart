@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/widgets/option_tile.dart';
+import '../../../gamification/domain/entities/player_stats.dart';
 import '../../domain/entities/question.dart';
 import '../providers/mcq_providers.dart';
 
@@ -13,6 +15,7 @@ class PracticeScreen extends ConsumerStatefulWidget {
     this.title,
     this.limit = 20,
     this.mistakesOnly = false,
+    this.unattemptedOnly = false,
   });
 
   /// Subject / chapter / topic id to practice. Null means "all questions".
@@ -26,6 +29,9 @@ class PracticeScreen extends ConsumerStatefulWidget {
   /// Practice only the questions that are due in the mistake bank.
   final bool mistakesOnly;
 
+  /// Skip questions the student has already answered.
+  final bool unattemptedOnly;
+
   @override
   ConsumerState<PracticeScreen> createState() => _PracticeScreenState();
 }
@@ -37,6 +43,9 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   bool _finished = false;
   int _currentIndex = 0;
   int _correctCount = 0;
+  int _combo = 0;
+  int _bestCombo = 0;
+  int _sessionXp = 0;
   int? _selectedOption;
   bool _submitted = false;
   DateTime _questionStartedAt = DateTime.now();
@@ -61,6 +70,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
         : await repo.getQuestions(
             chapter: widget.nodeFilter,
             difficulty: widget.difficultyFilter,
+            unattemptedOnly: widget.unattemptedOnly,
             limit: widget.limit,
           );
     if (!mounted) return;
@@ -70,6 +80,9 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
       _finished = false;
       _currentIndex = 0;
       _correctCount = 0;
+      _combo = 0;
+      _bestCombo = 0;
+      _sessionXp = 0;
       _selectedOption = null;
       _submitted = false;
       _questionStartedAt = DateTime.now();
@@ -102,7 +115,15 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     // Show the result immediately; saving happens in the background.
     setState(() {
       _submitted = true;
-      if (isCorrect) _correctCount += 1;
+      if (isCorrect) {
+        _correctCount += 1;
+        _combo += 1;
+        if (_combo > _bestCombo) _bestCombo = _combo;
+        _sessionXp += PlayerStats.xpPerCorrect;
+      } else {
+        _combo = 0;
+        _sessionXp += PlayerStats.xpPerWrong;
+      }
     });
 
     await ref.read(submitAnswerUseCaseProvider).call(
@@ -160,6 +181,19 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
       appBar: AppBar(
         title: Text(_screenTitle, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (hasQuestions && _combo >= 2)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Chip(
+                visualDensity: VisualDensity.compact,
+                avatar: const Icon(
+                  Icons.local_fire_department,
+                  size: 18,
+                  color: AppColors.warning,
+                ),
+                label: Text('$_combo in a row'),
+              ),
+            ),
           if (hasQuestions)
             IconButton(
               tooltip: _questions[_currentIndex].isBookmarked
@@ -330,7 +364,26 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                     color: scheme.onSurfaceVariant,
                   ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 16),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
+              children: [
+                _SummaryPill(
+                  icon: Icons.bolt_rounded,
+                  color: AppColors.brand,
+                  text: '+$_sessionXp XP earned',
+                ),
+                if (_bestCombo >= 2)
+                  _SummaryPill(
+                    icon: Icons.local_fire_department,
+                    color: AppColors.warning,
+                    text: 'Best streak: $_bestCombo',
+                  ),
+              ],
+            ),
+            const SizedBox(height: 28),
             FilledButton.icon(
               onPressed: () {
                 setState(() => _loading = true);
@@ -390,7 +443,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
               for (var i = 0; i < question.options.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: _OptionTile(
+                  child: OptionTile(
                     index: i,
                     text: question.options[i],
                     selected: _selectedOption == i,
@@ -404,6 +457,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
               if (_submitted) ...[
                 const SizedBox(height: 6),
                 _FeedbackCard(
+                  xp: isCorrect ? PlayerStats.xpPerCorrect : PlayerStats.xpPerWrong,
                   correct: isCorrect,
                   correctText: question.options[question.correctIndex],
                   explanation: question.explanation,
@@ -471,114 +525,15 @@ class _DifficultyChip extends StatelessWidget {
   }
 }
 
-class _OptionTile extends StatelessWidget {
-  const _OptionTile({
-    required this.index,
-    required this.text,
-    required this.selected,
-    required this.revealed,
-    required this.isCorrectOption,
-    required this.onTap,
-  });
-
-  final int index;
-  final String text;
-  final bool selected;
-  final bool revealed;
-  final bool isCorrectOption;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-
-    Color border = scheme.outlineVariant;
-    Color fill = scheme.surface;
-    Color badge = scheme.surfaceContainerHighest;
-    Color badgeText = scheme.onSurfaceVariant;
-    IconData? trailing;
-
-    if (revealed) {
-      if (isCorrectOption) {
-        border = AppColors.success;
-        fill = AppColors.success.withValues(alpha: 0.10);
-        badge = AppColors.success;
-        badgeText = Colors.white;
-        trailing = Icons.check_circle;
-      } else if (selected) {
-        border = AppColors.danger;
-        fill = AppColors.danger.withValues(alpha: 0.10);
-        badge = AppColors.danger;
-        badgeText = Colors.white;
-        trailing = Icons.cancel;
-      }
-    } else if (selected) {
-      border = scheme.primary;
-      fill = scheme.primaryContainer.withValues(alpha: 0.5);
-      badge = scheme.primary;
-      badgeText = scheme.onPrimary;
-    }
-
-    return Material(
-      color: fill,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: border,
-              width: (selected || (revealed && isCorrectOption)) ? 2 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: badge, shape: BoxShape.circle),
-                child: Text(
-                  String.fromCharCode(65 + index),
-                  style: TextStyle(
-                    color: badgeText,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  text,
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-              ),
-              if (trailing != null) ...[
-                const SizedBox(width: 8),
-                Icon(
-                  trailing,
-                  color: isCorrectOption ? AppColors.success : AppColors.danger,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _FeedbackCard extends StatelessWidget {
   const _FeedbackCard({
+    required this.xp,
     required this.correct,
     required this.correctText,
     required this.explanation,
   });
 
+  final int xp;
   final bool correct;
   final String correctText;
   final String explanation;
@@ -609,6 +564,22 @@ class _FeedbackCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '+$xp XP',
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
             ],
           ),
           if (!correct) ...[
@@ -622,6 +593,40 @@ class _FeedbackCard extends StatelessWidget {
               style: textTheme.bodyMedium?.copyWith(height: 1.4),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryPill extends StatelessWidget {
+  const _SummaryPill({
+    required this.icon,
+    required this.color,
+    required this.text,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: TextStyle(color: color, fontWeight: FontWeight.w700),
+          ),
         ],
       ),
     );

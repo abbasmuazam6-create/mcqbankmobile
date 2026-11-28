@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../app/theme/app_colors.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/option_tile.dart';
 import '../../domain/entities/question.dart';
 import '../providers/mcq_providers.dart';
 
@@ -8,12 +12,16 @@ class ExamSimulatorScreen extends ConsumerStatefulWidget {
   const ExamSimulatorScreen({
     super.key,
     this.nodeFilter,
+    this.title,
+    this.difficultyFilter,
     this.durationMinutes = 15,
     this.questionLimit = 20,
     this.negativeMarkingPenalty = 0.25,
   });
 
   final String? nodeFilter;
+  final String? title;
+  final String? difficultyFilter;
   final int durationMinutes;
   final int questionLimit;
   final double negativeMarkingPenalty;
@@ -24,8 +32,8 @@ class ExamSimulatorScreen extends ConsumerStatefulWidget {
 
 class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
   List<Question> _questions = [];
-  Map<int, int> _answersByIndex = {};
-  Set<int> _flaggedIndices = {};
+  final Map<int, int> _answersByIndex = {};
+  final Set<int> _flaggedIndices = {};
   int _currentIndex = 0;
   bool _loading = true;
   bool _submitted = false;
@@ -45,6 +53,7 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
     final repo = ref.read(mcqRepositoryProvider);
     final items = await repo.getQuestions(
       chapter: widget.nodeFilter,
+      difficulty: widget.difficultyFilter,
       limit: widget.questionLimit,
     );
     if (!mounted) return;
@@ -53,9 +62,7 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
       _loading = false;
       _startedAt = DateTime.now();
     });
-    if (_questions.isNotEmpty) {
-      _startTimer();
-    }
+    if (_questions.isNotEmpty) _startTimer();
   }
 
   void _startTimer() {
@@ -72,6 +79,33 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
     });
   }
 
+  Future<void> _confirmAndSubmit() async {
+    final unanswered = _questions.length - _answersByIndex.length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Submit exam?'),
+        content: Text(
+          unanswered == 0
+              ? 'You have answered every question.'
+              : 'You still have $unanswered unanswered question${unanswered == 1 ? '' : 's'}.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep going'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size(110, 44)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Submit'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _submitExam();
+  }
+
   Future<void> _submitExam() async {
     if (_submitted) return;
     _timer?.cancel();
@@ -79,15 +113,15 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
 
     final submitUseCase = ref.read(submitAnswerUseCaseProvider);
     final totalElapsed = DateTime.now().difference(_startedAt).inSeconds;
-    final perQuestionSec = _questions.isEmpty ? 0 : (totalElapsed ~/ _questions.length);
+    final perQuestionSec =
+        _questions.isEmpty ? 0 : (totalElapsed ~/ _questions.length);
 
     for (var i = 0; i < _questions.length; i++) {
       final selected = _answersByIndex[i];
       if (selected == null) continue;
-      final q = _questions[i];
       await submitUseCase.call(
         attemptId: 'exam_${DateTime.now().microsecondsSinceEpoch}_$i',
-        question: q,
+        question: _questions[i],
         selectedIndex: selected,
         mode: 'exam',
         timeTakenSec: perQuestionSec,
@@ -109,64 +143,116 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final low = _remainingSeconds <= 60;
+    final timerColor = low ? AppColors.danger : Theme.of(context).colorScheme.primary;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Real Exam Simulator'),
+        title: Text(
+          (widget.title?.trim().isNotEmpty ?? false) ? widget.title! : 'Timed test',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Chip(
-                avatar: const Icon(Icons.timer_outlined, size: 18),
-                label: Text(_formatClock(_remainingSeconds)),
-              ),
-            ),
-          ),
           if (!_submitted && _questions.isNotEmpty)
-            TextButton(
-              onPressed: _submitExam,
-              child: const Text('Submit'),
+            Container(
+              margin: const EdgeInsets.only(right: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: timerColor.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.timer_outlined, size: 18, color: timerColor),
+                  const SizedBox(width: 6),
+                  Text(
+                    _formatClock(_remainingSeconds),
+                    style: TextStyle(
+                      color: timerColor,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
             ),
         ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _questions.isEmpty
-          ? const Center(child: Text('No questions available for this exam filter.'))
-          : _submitted
-          ? _buildSummary(context)
-          : _buildExamBody(context),
+              ? EmptyState(
+                  icon: Icons.quiz_outlined,
+                  title: 'No questions for this test',
+                  message: 'Try another topic or sync to download more questions.',
+                  actionLabel: 'Go back',
+                  onAction: () => Navigator.of(context).maybePop(),
+                )
+              : _submitted
+                  ? _buildSummary(context)
+                  : _buildExamBody(context),
     );
   }
 
   Widget _buildExamBody(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final question = _questions[_currentIndex];
     final selectedOption = _answersByIndex[_currentIndex];
     final isFlagged = _flaggedIndices.contains(_currentIndex);
+    final isLast = _currentIndex + 1 >= _questions.length;
 
     return Column(
       children: [
         SizedBox(
-          height: 52,
+          height: 56,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             itemCount: _questions.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 6),
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
             itemBuilder: (context, index) {
               final answered = _answersByIndex.containsKey(index);
               final flagged = _flaggedIndices.contains(index);
               final active = index == _currentIndex;
 
-              return ChoiceChip(
-                selected: active,
-                label: Text(
-                  flagged ? 'Q${index + 1} ⚑' : 'Q${index + 1}',
+              final Color bg = active
+                  ? scheme.primary
+                  : (answered
+                      ? scheme.primaryContainer
+                      : scheme.surfaceContainerHighest);
+              final Color fg = active
+                  ? scheme.onPrimary
+                  : (answered ? scheme.onPrimaryContainer : scheme.onSurfaceVariant);
+
+              return InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => setState(() => _currentIndex = index),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+                      child: Text(
+                        '${index + 1}',
+                        style: TextStyle(
+                          color: fg,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    if (flagged)
+                      const Positioned(
+                        right: -2,
+                        top: -2,
+                        child: Icon(Icons.flag, size: 14, color: AppColors.warning),
+                      ),
+                  ],
                 ),
-                backgroundColor: answered
-                    ? Theme.of(context).colorScheme.secondaryContainer
-                    : null,
-                onSelected: (_) => setState(() => _currentIndex = index),
               );
             },
           ),
@@ -177,83 +263,86 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
             padding: const EdgeInsets.all(16),
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
                     'Question ${_currentIndex + 1} of ${_questions.length}',
-                    style: Theme.of(context).textTheme.labelLarge,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                   ),
-                  IconButton(
-                    icon: Icon(isFlagged ? Icons.flag : Icons.flag_outlined),
-                    tooltip: 'Flag question',
-                    onPressed: () {
-                      setState(() {
-                        if (isFlagged) {
-                          _flaggedIndices.remove(_currentIndex);
-                        } else {
-                          _flaggedIndices.add(_currentIndex);
-                        }
-                      });
-                    },
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: () => setState(() {
+                      if (isFlagged) {
+                        _flaggedIndices.remove(_currentIndex);
+                      } else {
+                        _flaggedIndices.add(_currentIndex);
+                      }
+                    }),
+                    icon: Icon(isFlagged ? Icons.flag : Icons.flag_outlined, size: 18),
+                    label: Text(isFlagged ? 'Flagged' : 'Flag'),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                question.prompt,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 16),
-              RadioGroup<int>(
-                groupValue: selectedOption,
-                onChanged: (val) {
-                  if (val == null) return;
-                  setState(() => _answersByIndex[_currentIndex] = val);
-                },
-                child: Column(
-                  children: [
-                    for (var i = 0; i < question.options.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: RadioListTile<int>(
-                          value: i,
-                          title: Text(question.options[i]),
-                          shape: RoundedRectangleBorder(
-                            side: BorderSide(color: Theme.of(context).dividerColor),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _currentIndex > 0
-                      ? () => setState(() => _currentIndex -= 1)
-                      : null,
-                  child: const Text('Previous'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton(
-                  onPressed: _currentIndex + 1 < _questions.length
-                      ? () => setState(() => _currentIndex += 1)
-                      : _submitExam,
+              const SizedBox(height: 4),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
                   child: Text(
-                    _currentIndex + 1 < _questions.length ? 'Next' : 'Finish Exam',
+                    question.prompt,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          height: 1.4,
+                          fontWeight: FontWeight.w600,
+                        ),
                   ),
                 ),
               ),
+              const SizedBox(height: 16),
+              for (var i = 0; i < question.options.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: OptionTile(
+                    index: i,
+                    text: question.options[i],
+                    selected: selectedOption == i,
+                    onTap: () => setState(() {
+                      // Tapping the chosen option again clears the answer.
+                      if (selectedOption == i) {
+                        _answersByIndex.remove(_currentIndex);
+                      } else {
+                        _answersByIndex[_currentIndex] = i;
+                      }
+                    }),
+                  ),
+                ),
             ],
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _currentIndex > 0
+                        ? () => setState(() => _currentIndex -= 1)
+                        : null,
+                    child: const Text('Previous'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: isLast
+                        ? _confirmAndSubmit
+                        : () => setState(() => _currentIndex += 1),
+                    child: Text(isLast ? 'Finish exam' : 'Next'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -261,52 +350,166 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
   }
 
   Widget _buildSummary(BuildContext context) {
-    var correctCount = 0;
-    var wrongCount = 0;
-    var unattemptedCount = 0;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    var correct = 0;
+    var wrong = 0;
+    var skipped = 0;
 
     for (var i = 0; i < _questions.length; i++) {
       final picked = _answersByIndex[i];
       if (picked == null) {
-        unattemptedCount += 1;
+        skipped += 1;
       } else if (picked == _questions[i].correctIndex) {
-        correctCount += 1;
+        correct += 1;
       } else {
-        wrongCount += 1;
+        wrong += 1;
       }
     }
 
-    final rawScore = correctCount - (wrongCount * widget.negativeMarkingPenalty);
+    final total = _questions.length;
+    final net = correct - (wrong * widget.negativeMarkingPenalty);
+    final pct = total == 0 ? 0 : (correct * 100 / total).round();
+    final color = pct >= 70
+        ? AppColors.success
+        : (pct >= 40 ? AppColors.warning : AppColors.danger);
+
+    Widget stat(String label, int value, Color c) => Expanded(
+          child: Column(
+            children: [
+              Text(
+                '$value',
+                style: textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: c,
+                ),
+              ),
+              Text(
+                label,
+                style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        );
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(20),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Exam Summary', style: Theme.of(context).textTheme.headlineSmall),
-                const SizedBox(height: 12),
-                Text('Correct: $correctCount'),
-                Text('Incorrect: $wrongCount'),
-                Text('Unattempted: $unattemptedCount'),
-                const SizedBox(height: 8),
+                SizedBox(
+                  width: 130,
+                  height: 130,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      SizedBox(
+                        width: 130,
+                        height: 130,
+                        child: CircularProgressIndicator(
+                          value: total == 0 ? 0 : correct / total,
+                          strokeWidth: 10,
+                          color: color,
+                          backgroundColor: scheme.surfaceContainerHighest,
+                        ),
+                      ),
+                      Text(
+                        '$pct%',
+                        style: textTheme.headlineMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
                 Text(
-                  'Net Score: ${rawScore.toStringAsFixed(2)} / ${_questions.length}',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  'Net score ${net.toStringAsFixed(2)} / $total',
+                  style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  'Wrong answers cost ${widget.negativeMarkingPenalty} mark each',
+                  style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    stat('Correct', correct, AppColors.success),
+                    stat('Wrong', wrong, AppColors.danger),
+                    stat('Skipped', skipped, scheme.onSurfaceVariant),
+                  ],
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
+        Text(
+          'Review',
+          style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 10),
+        for (var i = 0; i < _questions.length; i++) _reviewTile(context, i),
+        const SizedBox(height: 8),
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Back to Study Hub'),
+          onPressed: () => Navigator.of(context).maybePop(),
+          child: const Text('Done'),
         ),
       ],
+    );
+  }
+
+  Widget _reviewTile(BuildContext context, int i) {
+    final q = _questions[i];
+    final picked = _answersByIndex[i];
+    final isCorrect = picked == q.correctIndex;
+    final skipped = picked == null;
+    final color = skipped
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : (isCorrect ? AppColors.success : AppColors.danger);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Card(
+        child: ExpansionTile(
+          shape: const Border(),
+          collapsedShape: const Border(),
+          leading: CircleAvatar(
+            radius: 14,
+            backgroundColor: color.withValues(alpha: 0.15),
+            child: Icon(
+              skipped ? Icons.remove : (isCorrect ? Icons.check : Icons.close),
+              size: 16,
+              color: color,
+            ),
+          ),
+          title: Text(
+            q.prompt,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+          ),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!skipped && !isCorrect)
+              Text('Your answer: ${q.options[picked!]}'),
+            if (skipped) const Text('You skipped this question.'),
+            const SizedBox(height: 4),
+            Text(
+              'Correct answer: ${q.options[q.correctIndex]}',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            if (q.explanation.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(q.explanation),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

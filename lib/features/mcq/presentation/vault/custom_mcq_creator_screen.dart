@@ -95,7 +95,7 @@ class _CustomMcqCreatorScreenState extends ConsumerState<CustomMcqCreatorScreen>
               controller: _deckCtrl,
               decoration: const InputDecoration(
                 labelText: 'Deck Name',
-                border: OutlineInputBorder(),
+                
               ),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
@@ -104,7 +104,7 @@ class _CustomMcqCreatorScreenState extends ConsumerState<CustomMcqCreatorScreen>
               controller: _subjectCtrl,
               decoration: const InputDecoration(
                 labelText: 'Subject',
-                border: OutlineInputBorder(),
+                
               ),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
@@ -114,7 +114,7 @@ class _CustomMcqCreatorScreenState extends ConsumerState<CustomMcqCreatorScreen>
               maxLines: 3,
               decoration: const InputDecoration(
                 labelText: 'Question Prompt',
-                border: OutlineInputBorder(),
+                
               ),
               validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
@@ -139,7 +139,7 @@ class _CustomMcqCreatorScreenState extends ConsumerState<CustomMcqCreatorScreen>
                             controller: _optionCtrls[i],
                             decoration: InputDecoration(
                               labelText: 'Option ${String.fromCharCode(65 + i)}',
-                              border: const OutlineInputBorder(),
+                              
                             ),
                             validator: (v) =>
                             (v == null || v.trim().isEmpty) ? 'Required' : null,
@@ -157,7 +157,7 @@ class _CustomMcqCreatorScreenState extends ConsumerState<CustomMcqCreatorScreen>
               maxLines: 2,
               decoration: const InputDecoration(
                 labelText: 'Memory Trick / Mnemonic (optional)',
-                border: OutlineInputBorder(),
+                
               ),
             ),
             const SizedBox(height: 20),

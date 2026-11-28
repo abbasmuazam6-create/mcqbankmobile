@@ -26,14 +26,16 @@ class McqRepositoryImpl implements McqRepository {
     final query = _db.select(_db.questions)
       ..where((q) => q.status.equals('active'));
 
-    // `subject` or `chapter` can be passed as a node ID matching `topicId`, `nodeId`, or `pathJson`.
+    // The id may be a board, class, subject, unit, chapter or topic. Match the
+    // node and everything below it so higher levels include all their content.
     final targetNodeId = chapter ?? subject;
     if (targetNodeId != null && targetNodeId.isNotEmpty) {
+      final ids = await _nodeAndDescendantIds(targetNodeId);
       query.where(
-            (q) =>
-        q.nodeId.equals(targetNodeId) |
-        q.topicId.equals(targetNodeId) |
-        q.pathJson.like('%"$targetNodeId"%'),
+        (q) =>
+            q.nodeId.isIn(ids) |
+            q.topicId.isIn(ids) |
+            q.pathJson.like('%"$targetNodeId"%'),
       );
     }
     if (difficulty != null && difficulty.isNotEmpty) {
@@ -56,6 +58,29 @@ class McqRepositoryImpl implements McqRepository {
 
     final rows = await query.get();
     return rows.map(_mapRowToEntity).toList();
+  }
+
+  Future<List<String>> _nodeAndDescendantIds(String rootId) async {
+    final rows = await (_db.selectOnly(_db.curriculumNodes)
+          ..addColumns([_db.curriculumNodes.id, _db.curriculumNodes.parentId]))
+        .get();
+    final children = <String, List<String>>{};
+    for (final r in rows) {
+      final id = r.read(_db.curriculumNodes.id)!;
+      final parent = r.read(_db.curriculumNodes.parentId);
+      if (parent != null && parent.isNotEmpty) {
+        children.putIfAbsent(parent, () => []).add(id);
+      }
+    }
+    final result = <String>{rootId};
+    final queue = <String>[rootId];
+    while (queue.isNotEmpty) {
+      final current = queue.removeLast();
+      for (final child in children[current] ?? const <String>[]) {
+        if (result.add(child)) queue.add(child);
+      }
+    }
+    return result.toList();
   }
 
   @override

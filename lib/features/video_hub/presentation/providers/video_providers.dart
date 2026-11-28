@@ -18,7 +18,8 @@ class FirestoreVideoItem {
   final String durationLabel;
 
   factory FirestoreVideoItem.fromMap(Map<String, dynamic> map) {
-    final seconds = (map['durationSeconds'] as num?)?.toInt() ?? 0;
+    final seconds =
+        ((map['durationSeconds'] ?? map['durationSec']) as num?)?.toInt() ?? 0;
     final mins = seconds ~/ 60;
     final secs = (seconds % 60).toString().padLeft(2, '0');
     final duration = seconds > 0

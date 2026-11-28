@@ -3,18 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../app/router/routes.dart';
 import '../../../../app/theme/app_colors.dart';
-import '../../../../core/database/app_database.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/widgets/section_header.dart';
+import '../curriculum/widgets/node_card.dart';
+import '../providers/curriculum_providers.dart';
 import '../providers/mcq_providers.dart';
-
-final curriculumNodesProvider = FutureProvider<List<CurriculumNode>>((ref) async {
-  final db = ref.watch(appDatabaseProvider);
-  final rows = await (db.select(db.curriculumNodes)
-        ..where((n) => n.status.equals('active')))
-      .get();
-  rows.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
-  return rows;
-});
 
 class StudyHubScreen extends ConsumerStatefulWidget {
   const StudyHubScreen({super.key});
@@ -39,14 +32,14 @@ class _StudyHubScreenState extends ConsumerState<StudyHubScreen> {
       }
     }
     ref.invalidate(dueMistakesProvider);
-    ref.invalidate(curriculumNodesProvider);
     if (mounted) setState(() => _syncing = false);
   }
 
   @override
   Widget build(BuildContext context) {
     final dueMistakesAsync = ref.watch(dueMistakesProvider);
-    final nodesAsync = ref.watch(curriculumNodesProvider);
+    final nodesAsync = ref.watch(allNodesProvider);
+    final statsAsync = ref.watch(nodeStatsProvider);
     final textTheme = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
 
@@ -73,23 +66,41 @@ class _StudyHubScreenState extends ConsumerState<StudyHubScreen> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
             Text(
-              'What would you like to practice?',
+              'Climb the ladder, one step at a time.',
               style: textTheme.titleMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
+
+            // --- The ladder: Board -> ... -> Topic -----------------------------
+            nodesAsync.when(
+              data: (nodes) => _LadderSection(
+                index: NodeIndex(nodes),
+                stats: statsAsync.valueOrNull ?? const {},
+                onSync: _sync,
+              ),
+              loading: () => const Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (err, _) => Text('Could not load your path: $err'),
+            ),
 
             // --- Quick start -------------------------------------------------
+            const SizedBox(height: 24),
+            const SectionHeader(title: 'Quick start'),
             Row(
               children: [
                 Expanded(
                   child: _QuickStartCard(
-                    icon: Icons.play_arrow_rounded,
-                    title: 'Practice',
-                    subtitle: 'Mixed questions',
+                    icon: Icons.shuffle_rounded,
+                    title: 'Mixed practice',
+                    subtitle: 'Random questions',
                     color: AppColors.brand,
-                    onTap: () => context.push(AppRoutes.mcqPractice),
+                    onTap: () => context.push(
+                      '${AppRoutes.mcqPractice}?title=Mixed%20practice',
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -116,22 +127,6 @@ class _StudyHubScreenState extends ConsumerState<StudyHubScreen> {
               ),
               loading: () => const SizedBox(height: 72),
               error: (_, __) => const SizedBox.shrink(),
-            ),
-
-            // --- Subjects ----------------------------------------------------
-            const SizedBox(height: 24),
-            Text(
-              'Subjects',
-              style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
-            nodesAsync.when(
-              data: (nodes) => _SubjectGrid(nodes: nodes, onSync: _sync),
-              loading: () => const Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-              error: (err, _) => Text('Could not load subjects: $err'),
             ),
 
             // --- More tools --------------------------------------------------
@@ -180,22 +175,23 @@ class _StudyHubScreenState extends ConsumerState<StudyHubScreen> {
 
 // -----------------------------------------------------------------------------
 
-class _SubjectGrid extends StatelessWidget {
-  const _SubjectGrid({required this.nodes, required this.onSync});
+class _LadderSection extends StatelessWidget {
+  const _LadderSection({
+    required this.index,
+    required this.stats,
+    required this.onSync,
+  });
 
-  final List<CurriculumNode> nodes;
+  final NodeIndex index;
+  final Map<String, NodeStats> stats;
   final VoidCallback onSync;
 
   @override
   Widget build(BuildContext context) {
-    final subjects = nodes
-        .where((n) =>
-            n.level.toLowerCase() == 'subject' ||
-            n.parentId == null ||
-            n.parentId!.isEmpty)
-        .toList();
+    final roots = index.roots;
+    final scheme = Theme.of(context).colorScheme;
 
-    if (subjects.isEmpty) {
+    if (roots.isEmpty) {
       return Card(
         child: Padding(
           padding: const EdgeInsets.all(20),
@@ -204,16 +200,17 @@ class _SubjectGrid extends StatelessWidget {
               const Icon(Icons.cloud_download_outlined, size: 36),
               const SizedBox(height: 10),
               const Text(
-                'No subjects downloaded yet',
+                'Your learning path is empty',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 4),
               const Text(
-                'Sync to download your curriculum.',
+                'Sync to download your boards, subjects and topics.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 14),
               FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(minimumSize: const Size(160, 46)),
                 onPressed: onSync,
                 icon: const Icon(Icons.sync),
                 label: const Text('Sync now'),
@@ -224,79 +221,80 @@ class _SubjectGrid extends StatelessWidget {
       );
     }
 
-    int chapterCount(String subjectId) =>
-        nodes.where((n) => n.parentId == subjectId).length;
+    final levels = index.ladderLevels();
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: subjects.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 1.15,
-      ),
-      itemBuilder: (context, i) {
-        final subject = subjects[i];
-        final color = AppColors.forIndex(i);
-        final title = subject.title.isEmpty ? subject.id : subject.title;
-        final chapters = chapterCount(subject.id);
-
-        return Material(
-          color: color.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(18),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: () => context.push(
-              '/study/curriculum?subjectId=${Uri.encodeComponent(subject.id)}',
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (levels.length > 1)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < levels.length; i++) ...[
                   Container(
-                    width: 40,
-                    height: 40,
-                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
-                      color: color,
-                      borderRadius: BorderRadius.circular(12),
+                      color: i == 0
+                          ? scheme.primary
+                          : scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      title.isEmpty ? '?' : title[0].toUpperCase(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
+                      levelLabel(levels[i]),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: i == 0 ? scheme.onPrimary : scheme.onSurface,
                       ),
                     ),
                   ),
-                  const Spacer(),
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    chapters == 0
-                        ? 'Tap to practice'
-                        : '$chapters chapter${chapters == 1 ? '' : 's'}',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                  ),
+                  if (i != levels.length - 1)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 16,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
                 ],
-              ),
+              ],
             ),
           ),
-        );
-      },
+        const SizedBox(height: 14),
+        SectionHeader(
+          title: 'Start from the top: choose your ${roots.first.level.toLowerCase()}',
+        ),
+        for (var i = 0; i < roots.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: NodeCard(
+              title: roots[i].title.isEmpty ? roots[i].id : roots[i].title,
+              level: roots[i].level,
+              colorIndex: i,
+              stats: stats[roots[i].id] ?? const NodeStats(),
+              childCount: index.childrenOf(roots[i].id).length,
+              childLevel: index.childrenOf(roots[i].id).isEmpty
+                  ? null
+                  : index.childrenOf(roots[i].id).first.level,
+              onTap: () {
+                if (index.hasChildren(roots[i].id)) {
+                  context.push(
+                    '${AppRoutes.browse}?parent=${Uri.encodeComponent(roots[i].id)}',
+                  );
+                } else {
+                  context.push(
+                    '${AppRoutes.mcqPractice}?nodeId=${Uri.encodeComponent(roots[i].id)}&title=${Uri.encodeComponent(roots[i].title)}',
+                  );
+                }
+              },
+            ),
+          ),
+      ],
     );
   }
 }

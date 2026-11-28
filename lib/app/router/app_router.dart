@@ -7,7 +7,7 @@ import '../../features/auth/presentation/providers/auth_providers.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/signup_screen.dart';
 import '../../features/home/presentation/screens/today_dashboard_screen.dart';
-import '../../features/mcq/presentation/curriculum/curriculum_tree_screen.dart';
+import '../../features/mcq/presentation/curriculum/curriculum_browser_screen.dart';
 import '../../features/mcq/presentation/exam_simulator/exam_simulator_screen.dart';
 import '../../features/mcq/presentation/hub/study_hub_screen.dart';
 import '../../features/mcq/presentation/mistake_bank/mistake_bank_screen.dart';
@@ -83,14 +83,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             difficultyFilter: q['difficulty'],
             limit: int.tryParse(q['limit'] ?? '') ?? 20,
             mistakesOnly: q['mode'] == 'mistakes',
+            unattemptedOnly: q['unattempted'] == 'true',
           );
         },
       ),
       GoRoute(
         path: AppRoutes.examSimulator,
-        builder: (context, state) => ExamSimulatorScreen(
-          nodeFilter: state.uri.queryParameters['nodeId'],
-        ),
+        builder: (context, state) {
+          final q = state.uri.queryParameters;
+          final limit = int.tryParse(q['limit'] ?? '') ?? 20;
+          final nodeId = q['nodeId'];
+          return ExamSimulatorScreen(
+            key: ValueKey('exam:${state.uri}'),
+            nodeFilter: (nodeId == null || nodeId.isEmpty) ? null : nodeId,
+            title: q['title'],
+            difficultyFilter: q['difficulty'],
+            questionLimit: limit,
+            // About 45 seconds per question, never less than 5 minutes.
+            durationMinutes: ((limit * 3) / 4).ceil().clamp(5, 180),
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.testBuilder,
@@ -127,9 +139,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const MistakeBankScreen(),
       ),
       GoRoute(
-        path: '/study/curriculum',
-        builder: (context, state) => CurriculumTreeScreen(
-          initialSubjectId: state.uri.queryParameters['subjectId'],
+        path: AppRoutes.browse,
+        builder: (context, state) => CurriculumBrowserScreen(
+          key: ValueKey('browse:${state.uri}'),
+          parentId: state.uri.queryParameters['parent'],
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.curriculum,
+        builder: (context, state) => CurriculumBrowserScreen(
+          parentId: state.uri.queryParameters['subjectId'],
         ),
       ),
       GoRoute(

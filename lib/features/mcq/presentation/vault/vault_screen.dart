@@ -2,17 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../app/router/routes.dart';
+import '../../../../app/theme/app_colors.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/widgets/empty_state.dart';
 
-final bookmarkedQuestionsProvider = FutureProvider<List<Question>>((ref) {
+final bookmarkedQuestionsProvider = StreamProvider<List<Question>>((ref) {
   final db = ref.watch(appDatabaseProvider);
-  return (db.select(db.questions)..where((q) => q.isBookmarked.equals(true))).get();
+  return (db.select(db.questions)..where((q) => q.isBookmarked.equals(true)))
+      .watch();
 });
 
 final customMcqsProvider = FutureProvider<List<CustomMcq>>((ref) {
   final db = ref.watch(appDatabaseProvider);
-  return db.select(db.customMcqs).get();
+  return (db.select(db.customMcqs)
+        ..where((t) => t.deckName.equals('Formula Notes').not()))
+      .get();
 });
 
 class VaultScreen extends ConsumerWidget {
@@ -22,70 +27,126 @@ class VaultScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bookmarksAsync = ref.watch(bookmarkedQuestionsProvider);
     final customAsync = ref.watch(customMcqsProvider);
+    final scheme = Theme.of(context).colorScheme;
+
+    Future<void> createCard() async {
+      final created = await context.push<bool>(AppRoutes.customMcqCreator);
+      if (created == true) ref.invalidate(customMcqsProvider);
+    }
 
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Offline MCQ Vault'),
+          title: const Text('My vault'),
           bottom: const TabBar(
             tabs: [
-              Tab(text: 'Bookmarked'),
-              Tab(text: 'My Custom Decks'),
+              Tab(text: 'Bookmarks'),
+              Tab(text: 'My cards'),
             ],
           ),
         ),
         floatingActionButton: FloatingActionButton.extended(
-          onPressed: () async {
-            final created = await context.push<bool>(AppRoutes.customMcqCreator);
-            if (created == true) {
-              ref.invalidate(customMcqsProvider);
-            }
-          },
+          onPressed: createCard,
           icon: const Icon(Icons.add),
-          label: const Text('New MCQ'),
+          label: const Text('New card'),
         ),
         body: TabBarView(
           children: [
             bookmarksAsync.when(
               data: (items) => items.isEmpty
-                  ? const Center(child: Text('No bookmarked MCQs yet.'))
-                  : ListView.builder(
-                padding: const EdgeInsets.all(12),
-                itemCount: items.length,
-                itemBuilder: (context, i) {
-                  final q = items[i];
-                  return Card(
-                    child: ListTile(
-                      title: Text(q.prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(q.bookmarkFolder ?? 'Saved Revision'),
+                  ? const EmptyState(
+                      icon: Icons.bookmark_border,
+                      title: 'No bookmarks yet',
+                      message:
+                          'Tap the bookmark icon while practicing to save hard questions here.',
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, i) {
+                        final q = items[i];
+                        return Card(
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            leading: CircleAvatar(
+                              backgroundColor:
+                                  AppColors.warning.withValues(alpha: 0.15),
+                              child: const Icon(
+                                Icons.bookmark,
+                                color: AppColors.warning,
+                              ),
+                            ),
+                            title: Text(
+                              q.prompt,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: Text(q.bookmarkFolder ?? 'Saved for revision'),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('Error: $e')),
             ),
             customAsync.when(
               data: (items) => items.isEmpty
-                  ? const Center(child: Text('Tap "New MCQ" to create your first card.'))
-                  : ListView.builder(
-                padding: const EdgeInsets.all(12),
-                itemCount: items.length,
-                itemBuilder: (context, i) {
-                  final c = items[i];
-                  return Card(
-                    child: ListTile(
-                      title: Text(c.prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
-                      subtitle: Text('${c.deckName} · ${c.subject}'),
-                      trailing: Icon(
-                        c.isSynced ? Icons.cloud_done_outlined : Icons.cloud_off,
-                        size: 18,
-                      ),
+                  ? EmptyState(
+                      icon: Icons.style_outlined,
+                      title: 'Make your own flashcards',
+                      message:
+                          'Write your own MCQs for tricky facts. They work offline and sync to your account.',
+                      actionLabel: 'Create first card',
+                      onAction: createCard,
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, i) {
+                        final c = items[i];
+                        return Card(
+                          child: ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
+                            ),
+                            leading: CircleAvatar(
+                              backgroundColor: scheme.primaryContainer,
+                              child: Icon(
+                                Icons.style_outlined,
+                                color: scheme.onPrimaryContainer,
+                              ),
+                            ),
+                            title: Text(
+                              c.prompt,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: Text('${c.deckName} · ${c.subject}'),
+                            trailing: Tooltip(
+                              message: c.isSynced ? 'Synced' : 'Waiting to sync',
+                              child: Icon(
+                                c.isSynced
+                                    ? Icons.cloud_done_outlined
+                                    : Icons.cloud_upload_outlined,
+                                size: 20,
+                                color: c.isSynced
+                                    ? AppColors.success
+                                    : scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('Error: $e')),
             ),

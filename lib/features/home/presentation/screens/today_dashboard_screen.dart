@@ -407,7 +407,7 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen>
           ctaLabel: 'Jump in',
           icon: Icons.bolt_rounded,
           accentColor: TopperHubColors.amber,
-          onTrigger: () => context.push(AppRoutes.mcqPractice),
+          onTrigger: () => context.go(AppRoutes.studyHub),
         );
       }
     }
@@ -420,7 +420,7 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen>
       ctaLabel: 'Start practice',
       icon: Icons.play_arrow_rounded,
       accentColor: TopperHubColors.cyan,
-      onTrigger: () => context.push(AppRoutes.mcqPractice),
+      onTrigger: () => context.go(AppRoutes.studyHub),
     );
   }
 
@@ -642,7 +642,7 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen>
                                 accent: TopperHubColors.cyan,
                                 palette: palette,
                                 reduceMotion: reduceMotion,
-                                onTap: () => context.push(AppRoutes.mcqPractice),
+                                onTap: () => context.go(AppRoutes.studyHub),
                               ),
                             ),
                           ],
@@ -655,7 +655,7 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen>
                         reduceMotion: reduceMotion,
                         child: _WaterStudyModesGrid(
                           palette: palette,
-                          onPractice: () => context.push(AppRoutes.mcqPractice),
+                          onPractice: () => context.go(AppRoutes.studyHub),
                           onExam: () => context.push(AppRoutes.examSimulator),
                           onCustomTest: () => context.push(AppRoutes.testBuilder),
                           onMistakes: () => context.push(

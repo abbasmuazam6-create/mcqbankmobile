@@ -3,7 +3,10 @@ import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/database/app_database.dart' as db;
+import '../../../../app/theme/app_colors.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/option_tile.dart';
 
 class _MistakeItem {
   const _MistakeItem({
@@ -83,14 +86,16 @@ class _MistakeBankScreenState extends ConsumerState<MistakeBankScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Mistake Bank'),
+        title: const Text('Mistake bank'),
         actions: [
-          FilterChip(
-            label: const Text('Due Only'),
-            selected: _dueOnly,
-            onSelected: (v) => setState(() => _dueOnly = v),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: FilterChip(
+              label: const Text('Due now'),
+              selected: _dueOnly,
+              onSelected: (v) => setState(() => _dueOnly = v),
+            ),
           ),
-          const SizedBox(width: 8),
         ],
       ),
       body: itemsAsync.when(
@@ -101,8 +106,12 @@ class _MistakeBankScreenState extends ConsumerState<MistakeBankScreen> {
               : allItems;
 
           if (items.isEmpty) {
-            return const Center(
-              child: Text('No mistake entries in this view.'),
+            return EmptyState(
+              icon: Icons.verified_outlined,
+              title: _dueOnly ? 'Nothing due right now' : 'No mistakes yet',
+              message: _dueOnly
+                  ? 'Come back later. Questions return here when they are due.'
+                  : 'Questions you get wrong are saved here so you can master them.',
             );
           }
 
@@ -125,9 +134,23 @@ class _MistakeBankScreenState extends ConsumerState<MistakeBankScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Missed ${item.entry.wrongCount}x',
-                            style: Theme.of(context).textTheme.labelMedium,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.danger.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              'Missed ${item.entry.wrongCount}x',
+                              style: const TextStyle(
+                                color: AppColors.danger,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                           Text(
                             q.difficulty.toUpperCase(),
@@ -138,38 +161,31 @@ class _MistakeBankScreenState extends ConsumerState<MistakeBankScreen> {
                       const SizedBox(height: 8),
                       Text(
                         q.prompt,
-                        style: Theme.of(context).textTheme.titleSmall,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              height: 1.35,
+                            ),
                       ),
-                      const SizedBox(height: 10),
-                      RadioGroup<int>(
-                        groupValue: picked,
-                        onChanged: (val) {
-                          if (val == null) return;
-                          setState(() {
-                            _selectedChoice[q.id] = val;
-                            _revealedIds.add(q.id);
-                          });
-                        },
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < item.options.length; i++)
-                              RadioListTile<int>(
-                                dense: true,
-                                contentPadding: EdgeInsets.zero,
-                                value: i,
-                                title: Text(item.options[i]),
-                              ),
-                          ],
+                      const SizedBox(height: 12),
+                      for (var i = 0; i < item.options.length; i++)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: OptionTile(
+                            index: i,
+                            text: item.options[i],
+                            selected: picked == i,
+                            revealed: revealed,
+                            isCorrectOption: i == q.correctIndex,
+                            onTap: revealed
+                                ? null
+                                : () => setState(() {
+                                      _selectedChoice[q.id] = i;
+                                      _revealedIds.add(q.id);
+                                    }),
+                          ),
                         ),
-                      ),
                       if (revealed) ...[
-                        const Divider(),
-                        Text(
-                          'Correct: ${item.options.isNotEmpty && q.correctIndex < item.options.length ? item.options[q.correctIndex] : 'Option ${q.correctIndex + 1}'}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
                         if (q.explanation.isNotEmpty) ...[
-                          const SizedBox(height: 4),
                           Text(q.explanation),
                         ],
                         const SizedBox(height: 10),
@@ -178,14 +194,14 @@ class _MistakeBankScreenState extends ConsumerState<MistakeBankScreen> {
                             Expanded(
                               child: OutlinedButton(
                                 onPressed: () => _pushBackReview(item.entry),
-                                child: const Text('Review in 2d'),
+                                child: const Text('Ask again in 2 days'),
                               ),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: FilledButton(
                                 onPressed: () => _markResolved(q.id),
-                                child: const Text('Mastered'),
+                                child: const Text('I got it'),
                               ),
                             ),
                           ],
