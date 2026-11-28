@@ -7,7 +7,12 @@ import '../network/connectivity_service.dart';
 import '../offline/firestore_sync_gateway.dart';
 import '../offline/sync_engine.dart';
 import '../offline/sync_queue.dart';
+import 'package:flutter/material.dart';
 
+/// Defaults to dark mode and supports toggling between dark and light mode.
+final dashboardThemeModeProvider = StateProvider<ThemeMode>(
+      (ref) => ThemeMode.dark,
+);
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = openAppDatabase();
   ref.onDispose(db.close);

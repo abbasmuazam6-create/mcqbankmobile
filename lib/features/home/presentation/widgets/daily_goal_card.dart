@@ -1,7 +1,9 @@
+import 'dart:math' as math;
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../../../app/theme/app_colors.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/theme/topper_hub_theme.dart';
 
 class _DailyGoalStats {
   const _DailyGoalStats({
@@ -54,123 +56,307 @@ final dailyGoalStatsProvider = FutureProvider<_DailyGoalStats>((ref) async {
   );
 });
 
-class DailyGoalCard extends ConsumerWidget {
+class DailyGoalCard extends ConsumerStatefulWidget {
   const DailyGoalCard({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DailyGoalCard> createState() => _DailyGoalCardState();
+}
+
+class _DailyGoalCardState extends ConsumerState<DailyGoalCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _glowController;
+
+  @override
+  void initState() {
+    super.initState();
+    _glowController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _glowController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final statsAsync = ref.watch(dailyGoalStatsProvider);
+    final ThemeMode themeMode = ref.watch(dashboardThemeModeProvider);
+    final palette = TopperHubSurfacePalette.resolve(context, themeMode);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final isDark = palette.isDark;
 
     return statsAsync.when(
       data: (stats) {
         final done = stats.solvedToday >= stats.dailyTarget;
-        return Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppColors.brand, AppColors.brandDark],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Daily goal',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.local_fire_department,
-                          size: 16,
-                          color: Colors.amberAccent,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${stats.streakDays} day streak',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+        final accent = done ? TopperHubColors.emerald : TopperHubColors.cyan;
+        const secondaryAccent = TopperHubColors.indigo;
+        const fireColor = TopperHubColors.amber;
+        final radius = BorderRadius.circular(26);
+
+        final waterFillTop = isDark
+            ? Colors.white.withValues(alpha: 0.085)
+            : Colors.white.withValues(alpha: 0.62);
+        final waterFillBottom = isDark
+            ? accent.withValues(alpha: 0.065)
+            : accent.withValues(alpha: 0.055);
+        final rimColor = isDark
+            ? Colors.white.withValues(alpha: 0.18)
+            : Colors.white.withValues(alpha: 0.85);
+
+        return AnimatedBuilder(
+          animation: _glowController,
+          builder: (context, _) {
+            final t = reduceMotion ? 0.0 : _glowController.value * math.pi * 2;
+            final orbX = 0.78 + math.cos(t) * 0.14;
+            final orbY = -0.45 + math.sin(t) * 0.14;
+
+            return ClipRRect(
+              borderRadius: radius,
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        waterFillTop,
+                        waterFillBottom,
                       ],
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '${stats.solvedToday}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 40,
-                      fontWeight: FontWeight.w800,
-                      height: 1,
+                    border: Border.all(
+                      color: done
+                          ? TopperHubColors.emerald.withValues(alpha: 0.55)
+                          : rimColor,
+                      width: 1.25,
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      '/ ${stats.dailyTarget} questions today',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        fontSize: 14,
+                    boxShadow: [
+                      BoxShadow(
+                        color: accent.withValues(
+                          alpha: isDark ? 0.16 : 0.08,
+                        ),
+                        blurRadius: 24,
+                        offset: const Offset(0, 10),
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: stats.progress,
-                  minHeight: 8,
-                  backgroundColor: Colors.white.withValues(alpha: 0.25),
-                  valueColor: const AlwaysStoppedAnimation(Colors.white),
+                  child: Stack(
+                    children: [
+                      // Liquid top specular sheen
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: 36,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.white.withValues(
+                                    alpha: isDark ? 0.11 : 0.45,
+                                  ),
+                                  Colors.transparent,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Drifting liquid glow
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: RadialGradient(
+                                center: Alignment(orbX, orbY),
+                                radius: 0.9,
+                                colors: [
+                                  accent.withValues(
+                                    alpha: isDark ? 0.22 : 0.12,
+                                  ),
+                                  secondaryAccent.withValues(
+                                    alpha: isDark ? 0.10 : 0.05,
+                                  ),
+                                  Colors.transparent,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Daily goal',
+                                  style: TextStyle(
+                                    color: palette.textPrimary,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: fireColor.withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: fireColor.withValues(alpha: 0.38),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.local_fire_department_rounded,
+                                        size: 16,
+                                        color: fireColor,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '${stats.streakDays} day streak',
+                                        style: TextStyle(
+                                          color: isDark
+                                              ? const Color(0xFFFDE68A)
+                                              : const Color(0xFF92400E),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                TweenAnimationBuilder<double>(
+                                  tween: Tween<double>(
+                                    end: stats.solvedToday.toDouble(),
+                                  ),
+                                  duration: reduceMotion
+                                      ? Duration.zero
+                                      : const Duration(milliseconds: 500),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (context, value, _) => Text(
+                                    '${value.round()}',
+                                    style: TextStyle(
+                                      color: palette.textPrimary,
+                                      fontSize: 40,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 4),
+                                  child: Text(
+                                    '/ ${stats.dailyTarget} questions today',
+                                    style: TextStyle(
+                                      color: palette.textSecondary,
+                                      fontSize: 14,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            TweenAnimationBuilder<double>(
+                              tween: Tween<double>(end: stats.progress),
+                              duration: reduceMotion
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 550),
+                              curve: Curves.easeOutCubic,
+                              builder: (context, animatedProgress, _) =>
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: LinearProgressIndicator(
+                                      value: animatedProgress,
+                                      minHeight: 8,
+                                      backgroundColor: isDark
+                                          ? Colors.white.withValues(alpha: 0.10)
+                                          : const Color(0xFFE2E8F0),
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        done
+                                            ? TopperHubColors.emerald
+                                            : TopperHubColors.sky,
+                                      ),
+                                    ),
+                                  ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              done
+                                  ? 'Goal reached. Great job today!'
+                                  : '${stats.dailyTarget - stats.solvedToday} more to hit your goal',
+                              style: TextStyle(
+                                color: done
+                                    ? (isDark
+                                    ? const Color(0xFF6EE7B7)
+                                    : const Color(0xFF059669))
+                                    : palette.textSecondary,
+                                fontSize: 13,
+                                fontWeight:
+                                done ? FontWeight.w600 : FontWeight.w400,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 10),
-              Text(
-                done
-                    ? 'Goal reached. Great job today!'
-                    : '${stats.dailyTarget - stats.solvedToday} more to hit your goal',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.9),
-                  fontSize: 13,
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         );
       },
-      loading: () => const Card(
-        child: Padding(
-          padding: EdgeInsets.all(16),
-          child: LinearProgressIndicator(),
+      loading: () => ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: palette.glassSurface,
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(color: palette.border),
+            ),
+            child: LinearProgressIndicator(
+              color: TopperHubColors.cyan,
+              backgroundColor: palette.surfaceElevated,
+            ),
+          ),
         ),
       ),
       error: (_, __) => const SizedBox.shrink(),
