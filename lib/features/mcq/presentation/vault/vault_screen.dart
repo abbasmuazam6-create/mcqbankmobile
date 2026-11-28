@@ -13,11 +13,11 @@ final bookmarkedQuestionsProvider = StreamProvider<List<Question>>((ref) {
       .watch();
 });
 
-final customMcqsProvider = FutureProvider<List<CustomMcq>>((ref) {
+final customMcqsProvider = FutureProvider<List<CustomMcq>>((ref) async {
   final db = ref.watch(appDatabaseProvider);
-  return (db.select(db.customMcqs)
-        ..where((t) => t.deckName.equals('Formula Notes').not()))
-      .get();
+  final rows = await db.select(db.customMcqs).get();
+  // 'Formula Notes' cards belong to the notes screen, not the flashcard vault.
+  return rows.where((c) => c.deckName != 'Formula Notes').toList();
 });
 
 class VaultScreen extends ConsumerWidget {
