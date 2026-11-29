@@ -1,3 +1,6 @@
+import 'package:go_router/go_router.dart';
+import '../../../../app/router/routes.dart';
+import '../../../../core/widgets/result_hero.dart';
 import '../../../../core/web/web_progress_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -353,94 +356,98 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   }
 
   Widget _buildSummary(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final total = _questions.length;
-    final pct = total == 0 ? 0 : (_correctCount * 100 / total).round();
-    final Color color = pct >= 70
-        ? AppColors.success
-        : (pct >= 40 ? AppColors.warning : AppColors.danger);
-    final message = pct >= 80
-        ? 'Excellent work!'
-        : (pct >= 50 ? 'Good effort, keep going!' : 'Keep practicing, you will improve.');
+    final textTheme = Theme.of(context).textTheme;
+    final answered = _answers.length;
+    final wrong = answered - _correctCount;
+    final skipped = _questions.length - answered;
 
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        ResultHero(
+          correct: _correctCount,
+          wrong: wrong < 0 ? 0 : wrong,
+          skipped: skipped < 0 ? 0 : skipped,
+          xp: _sessionXp,
+          bestCombo: _bestCombo,
+        ),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          onPressed: () {
+            setState(() => _loading = true);
+            _loadQuestions();
+          },
+          icon: const Icon(Icons.replay),
+          label: const Text('Practice again'),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: () => context.push(AppRoutes.leaderboard),
+          icon: const Icon(Icons.emoji_events_rounded),
+          label: const Text('See leaderboard'),
+        ),
+        const SizedBox(height: 10),
+        TextButton(
+          onPressed: () => Navigator.of(context).maybePop(),
+          child: const Text('Done'),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Review your answers',
+          style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 10),
+        for (var i = 0; i < _questions.length; i++) _reviewTile(context, i),
+      ],
+    );
+  }
+
+  Widget _reviewTile(BuildContext context, int i) {
+    final q = _questions[i];
+    final picked = _answers[i];
+    final skipped = picked == null;
+    final ok = picked == q.correctIndex;
+    final color = skipped
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : (ok ? AppColors.success : AppColors.danger);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Card(
+        child: ExpansionTile(
+          shape: const Border(),
+          collapsedShape: const Border(),
+          leading: CircleAvatar(
+            radius: 14,
+            backgroundColor: color.withValues(alpha: 0.15),
+            child: Icon(
+              skipped ? Icons.remove : (ok ? Icons.check : Icons.close),
+              size: 16,
+              color: color,
+            ),
+          ),
+          title: Text(
+            q.prompt,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+          ),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 140,
-              height: 140,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  SizedBox(
-                    width: 140,
-                    height: 140,
-                    child: CircularProgressIndicator(
-                      value: total == 0 ? 0 : _correctCount / total,
-                      strokeWidth: 10,
-                      color: color,
-                      backgroundColor: scheme.surfaceContainerHighest,
-                    ),
-                  ),
-                  Text(
-                    '$pct%',
-                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                  ),
-                ],
+            if (!skipped && !ok && picked < q.options.length)
+              Text('Your answer: ${q.options[picked]}'),
+            if (skipped) const Text('You skipped this question.'),
+            const SizedBox(height: 4),
+            if (q.correctIndex >= 0 && q.correctIndex < q.options.length)
+              Text(
+                'Correct answer: ${q.options[q.correctIndex]}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              message,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '$_correctCount of $total correct',
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-            ),
-            const SizedBox(height: 16),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 10,
-              runSpacing: 8,
-              children: [
-                _SummaryPill(
-                  icon: Icons.bolt_rounded,
-                  color: AppColors.brand,
-                  text: '+$_sessionXp XP earned',
-                ),
-                if (_bestCombo >= 2)
-                  _SummaryPill(
-                    icon: Icons.local_fire_department,
-                    color: AppColors.warning,
-                    text: 'Best streak: $_bestCombo',
-                  ),
-              ],
-            ),
-            const SizedBox(height: 28),
-            FilledButton.icon(
-              onPressed: () {
-                setState(() => _loading = true);
-                _loadQuestions();
-              },
-              icon: const Icon(Icons.replay),
-              label: const Text('Practice again'),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton(
-              onPressed: () => Navigator.of(context).maybePop(),
-              child: const Text('Done'),
-            ),
+            if (q.explanation.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(q.explanation),
+            ],
           ],
         ),
       ),

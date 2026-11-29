@@ -430,6 +430,14 @@ class _WordQuizGameState extends State<_WordQuizGame> {
             ),
           if (_picked != null) ...[
             const SizedBox(height: 6),
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: Text(
+                'اردو: ${word.urdu}',
+                style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: 6),
             Text(
               '“${word.example}”',
               style: textTheme.bodyMedium?.copyWith(fontStyle: FontStyle.italic),

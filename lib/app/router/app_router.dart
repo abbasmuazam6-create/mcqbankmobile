@@ -23,6 +23,7 @@ import '../../features/video_hub/presentation/screens/video_list_screen.dart';
 import '../../features/video_hub/presentation/screens/video_player_screen.dart';
 import '../../features/games/games_screen.dart';
 import '../../features/leaderboard/leaderboard_screen.dart';
+import '../../core/widgets/game_bubble.dart';
 import 'routes.dart';
 
 class _GoRouterRefreshStream extends ChangeNotifier {
@@ -180,7 +181,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return Scaffold(
-            body: navigationShell,
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                navigationShell,
+                const Positioned.fill(child: GameBubble()),
+              ],
+            ),
             bottomNavigationBar: NavigationBar(
               selectedIndex: navigationShell.currentIndex,
               onDestinationSelected: (index) {

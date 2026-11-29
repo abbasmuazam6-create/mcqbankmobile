@@ -1,3 +1,6 @@
+import 'package:go_router/go_router.dart';
+import '../../../../app/router/routes.dart';
+import '../../../../core/widgets/result_hero.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/web/web_progress_service.dart';
 import 'dart:async';
@@ -440,56 +443,12 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                SizedBox(
-                  width: 130,
-                  height: 130,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      SizedBox(
-                        width: 130,
-                        height: 130,
-                        child: CircularProgressIndicator(
-                          value: total == 0 ? 0 : correct / total,
-                          strokeWidth: 10,
-                          color: color,
-                          backgroundColor: scheme.surfaceContainerHighest,
-                        ),
-                      ),
-                      Text(
-                        '$pct%',
-                        style: textTheme.headlineMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  'Net score ${net.toStringAsFixed(2)} / $total',
-                  style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  'Wrong answers cost ${widget.negativeMarkingPenalty} mark each',
-                  style: textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    stat('Correct', correct, AppColors.success),
-                    stat('Wrong', wrong, AppColors.danger),
-                    stat('Skipped', skipped, scheme.onSurfaceVariant),
-                  ],
-                ),
-              ],
-            ),
-          ),
+        ResultHero(
+          correct: correct,
+          wrong: wrong,
+          skipped: skipped,
+          footnote:
+              'Net score ${net.toStringAsFixed(2)} / $total  •  wrong answers cost ${widget.negativeMarkingPenalty} mark',
         ),
         const SizedBox(height: 18),
         Text(
@@ -502,6 +461,12 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
         FilledButton(
           onPressed: () => Navigator.of(context).maybePop(),
           child: const Text('Done'),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: () => context.push(AppRoutes.leaderboard),
+          icon: const Icon(Icons.emoji_events_rounded),
+          label: const Text('See leaderboard'),
         ),
       ],
     );

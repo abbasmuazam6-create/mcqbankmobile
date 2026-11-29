@@ -289,7 +289,9 @@ class FirestoreSyncGateway implements SyncRemoteGateway {
                 orderIndex: Value(
                   ((data['order'] ?? data['orderIndex']) as num?)?.toInt() ?? 0,
                 ),
-                status: Value(_normalizeStatus(data['status'])),
+                status: Value(
+                  data['active'] == false ? 'hidden' : _normalizeStatus(data['status']),
+                ),
                 updatedAtMs: Value(updatedAtMs),
               ),
             );

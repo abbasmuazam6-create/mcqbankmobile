@@ -54,6 +54,25 @@ class WordOfTheDayCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(w.meaning, style: textTheme.bodyLarge),
+            const SizedBox(height: 6),
+            Directionality(
+              textDirection: TextDirection.rtl,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'اردو: ${w.urdu}',
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    height: 1.6,
+                  ),
+                ),
+              ),
+            ),
             const SizedBox(height: 8),
             Text(
               '“${w.example}”',
