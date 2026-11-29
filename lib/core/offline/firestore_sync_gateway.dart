@@ -423,6 +423,60 @@ class FirestoreSyncGateway implements SyncRemoteGateway {
       collection: userDoc.collection('bookmarks'),
       apply: _applyBookmarks,
     );
+    // The same account is used on the web app: bring its mistakes across so
+    // the mistake bank matches. Failure here must not break the rest of sync.
+    try {
+      await _pullWebMistakes(userDoc);
+    } catch (e) {
+      debugPrint('FirestoreSyncGateway: web mistakes pull skipped: $e');
+    }
+  }
+
+  /// Imports `users/{uid}/wrong/*` written by the web app. The document id (or
+  /// a `questionId` / `qid` field) identifies the question. Existing local
+  /// mistake entries are never overwritten.
+  Future<void> _pullWebMistakes(
+    DocumentReference<Map<String, dynamic>> userDoc,
+  ) async {
+    final docs = (await userDoc.collection('wrong').get()).docs;
+    debugPrint('FirestoreSyncGateway: web wrong docs=${docs.length}');
+    if (docs.isEmpty) return;
+
+    await _db.transaction(() async {
+      for (final doc in docs) {
+        final data = doc.data();
+        final questionId =
+            (data['questionId'] ?? data['qid'] ?? data['question_id'] ?? doc.id)
+                .toString();
+        if (questionId.isEmpty) continue;
+
+        final exists = await (_db.select(_db.questions)
+              ..where((q) => q.id.equals(questionId)))
+            .getSingleOrNull();
+        if (exists == null) continue;
+
+        final local = await (_db.select(_db.mistakeEntries)
+              ..where((m) => m.questionId.equals(questionId)))
+            .getSingleOrNull();
+        if (local != null) continue;
+
+        final at = _parseDate(
+          data['updatedAt'] ?? data['at'] ?? data['createdAt'],
+        );
+        final count = ((data['count'] ?? data['wrongCount']) as num?)?.toInt();
+        await _db.into(_db.mistakeEntries).insert(
+              db.MistakeEntriesCompanion(
+                questionId: Value(questionId),
+                wrongCount: Value((count == null || count < 1) ? 1 : count),
+                consecutiveCorrect: const Value(0),
+                intervalDays: const Value(1),
+                nextReviewAt: Value(at.add(const Duration(days: 1))),
+                resolved: const Value(false),
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+    });
   }
 
   Future<void> _pullUserCollection({

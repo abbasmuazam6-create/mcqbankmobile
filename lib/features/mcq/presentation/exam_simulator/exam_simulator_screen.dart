@@ -17,6 +17,8 @@ class ExamSimulatorScreen extends ConsumerStatefulWidget {
     this.durationMinutes = 15,
     this.questionLimit = 20,
     this.negativeMarkingPenalty = 0.25,
+    this.instantFeedback = true,
+    this.unattemptedOnly = false,
   });
 
   final String? nodeFilter;
@@ -25,6 +27,11 @@ class ExamSimulatorScreen extends ConsumerStatefulWidget {
   final int durationMinutes;
   final int questionLimit;
   final double negativeMarkingPenalty;
+
+  /// Reveal right/wrong (and the explanation) as soon as an option is chosen.
+  /// A chosen answer is then locked.
+  final bool instantFeedback;
+  final bool unattemptedOnly;
 
   @override
   ConsumerState<ExamSimulatorScreen> createState() => _ExamSimulatorScreenState();
@@ -54,6 +61,7 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
     final items = await repo.getQuestions(
       chapter: widget.nodeFilter,
       difficulty: widget.difficultyFilter,
+      unattemptedOnly: widget.unattemptedOnly,
       limit: widget.questionLimit,
     );
     if (!mounted) return;
@@ -216,14 +224,24 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
               final flagged = _flaggedIndices.contains(index);
               final active = index == _currentIndex;
 
+              final bool? right = (answered && widget.instantFeedback)
+                  ? _answersByIndex[index] == _questions[index].correctIndex
+                  : null;
               final Color bg = active
                   ? scheme.primary
-                  : (answered
-                      ? scheme.primaryContainer
-                      : scheme.surfaceContainerHighest);
+                  : right != null
+                      ? (right ? AppColors.success : AppColors.danger)
+                          .withValues(alpha: 0.85)
+                      : (answered
+                          ? scheme.primaryContainer
+                          : scheme.surfaceContainerHighest);
               final Color fg = active
                   ? scheme.onPrimary
-                  : (answered ? scheme.onPrimaryContainer : scheme.onSurfaceVariant);
+                  : right != null
+                      ? Colors.white
+                      : (answered
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant);
 
               return InkWell(
                 customBorder: const CircleBorder(),
@@ -305,15 +323,27 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
                     index: i,
                     text: question.options[i],
                     selected: selectedOption == i,
-                    onTap: () => setState(() {
-                      // Tapping the chosen option again clears the answer.
-                      if (selectedOption == i) {
-                        _answersByIndex.remove(_currentIndex);
-                      } else {
-                        _answersByIndex[_currentIndex] = i;
-                      }
-                    }),
+                    revealed: widget.instantFeedback && selectedOption != null,
+                    isCorrectOption: i == question.correctIndex,
+                    onTap: (widget.instantFeedback && selectedOption != null)
+                        ? null
+                        : () => setState(() {
+                              // Without instant feedback, tapping the chosen
+                              // option again clears the answer.
+                              if (!widget.instantFeedback &&
+                                  selectedOption == i) {
+                                _answersByIndex.remove(_currentIndex);
+                              } else {
+                                _answersByIndex[_currentIndex] = i;
+                              }
+                            }),
                   ),
+                ),
+              if (widget.instantFeedback && selectedOption != null)
+                _InstantResult(
+                  correct: selectedOption == question.correctIndex,
+                  correctText: question.options[question.correctIndex],
+                  explanation: question.explanation,
                 ),
             ],
           ),
@@ -509,6 +539,62 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _InstantResult extends StatelessWidget {
+  const _InstantResult({
+    required this.correct,
+    required this.correctText,
+    required this.explanation,
+  });
+
+  final bool correct;
+  final String correctText;
+  final String explanation;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = correct ? AppColors.success : AppColors.danger;
+    return Container(
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(correct ? Icons.check_circle : Icons.cancel, color: color),
+              const SizedBox(width: 8),
+              Text(
+                correct ? 'Correct!' : 'Wrong',
+                style: TextStyle(
+                  color: color,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
+              ),
+            ],
+          ),
+          if (!correct) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Correct answer: $correctText',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ],
+          if (explanation.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(explanation),
+          ],
+        ],
       ),
     );
   }

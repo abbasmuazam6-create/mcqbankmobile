@@ -99,8 +99,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             title: q['title'],
             difficultyFilter: q['difficulty'],
             questionLimit: limit,
-            // About 45 seconds per question, never less than 5 minutes.
-            durationMinutes: ((limit * 3) / 4).ceil().clamp(5, 180),
+            instantFeedback: q['feedback'] != 'false',
+            unattemptedOnly: q['unattempted'] == 'true',
+            // Student-chosen time; falls back to ~45 seconds per question.
+            durationMinutes: (int.tryParse(q['minutes'] ?? '') ??
+                    ((limit * 3) / 4).ceil())
+                .clamp(1, 300),
           );
         },
       ),

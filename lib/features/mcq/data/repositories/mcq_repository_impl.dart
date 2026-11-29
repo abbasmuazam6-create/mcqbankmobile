@@ -28,18 +28,34 @@ class McqRepositoryImpl implements McqRepository {
 
     // The id may be a board, class, subject, unit, chapter or topic. Match the
     // node and everything below it so higher levels include all their content.
-    final targetNodeId = chapter ?? subject;
-    if (targetNodeId != null && targetNodeId.isNotEmpty) {
-      final ids = await _nodeAndDescendantIds(targetNodeId);
-      query.where(
-        (q) =>
-            q.nodeId.isIn(ids) |
-            q.topicId.isIn(ids) |
-            q.pathJson.like('%"$targetNodeId"%'),
-      );
+    // Several nodes may be passed as a comma separated list (custom tests).
+    final targetNodeIds = (chapter ?? subject ?? '')
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (targetNodeIds.isNotEmpty) {
+      final ids = <String>{};
+      for (final id in targetNodeIds) {
+        ids.addAll(await _nodeAndDescendantIds(id));
+      }
+      final idList = ids.toList();
+      query.where((q) {
+        Expression<bool> match = q.nodeId.isIn(idList) | q.topicId.isIn(idList);
+        for (final id in targetNodeIds) {
+          match = match | q.pathJson.like('%"$id"%');
+        }
+        return match;
+      });
     }
-    if (difficulty != null && difficulty.isNotEmpty) {
-      query.where((q) => q.difficulty.equals(difficulty));
+    // One or more difficulties, comma separated.
+    final difficulties = (difficulty ?? '')
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (difficulties.isNotEmpty) {
+      query.where((q) => q.difficulty.isIn(difficulties));
     }
     if (unattemptedOnly) {
       final attemptedIds = await (_db.selectOnly(_db.attempts)

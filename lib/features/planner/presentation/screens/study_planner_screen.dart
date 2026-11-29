@@ -251,6 +251,13 @@ class _StudyPlannerScreenState extends ConsumerState<StudyPlannerScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go(AppRoutes.home),
+        ),
         title: const Text('Planner'),
         actions: [
           IconButton(

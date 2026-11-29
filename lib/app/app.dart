@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/providers/core_providers.dart';
+import '../core/theme/topper_hub_theme.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 
@@ -19,6 +20,20 @@ class TopperHubApp extends ConsumerWidget {
       darkTheme: AppTheme.dark(),
       themeMode: themeMode,
       routerConfig: router,
+      // One shared TopperHub background behind every screen. Scaffolds are
+      // transparent (see AppTheme) so the same backdrop shows everywhere.
+      builder: (context, child) {
+        final isDark = switch (themeMode) {
+          ThemeMode.dark => true,
+          ThemeMode.light => false,
+          ThemeMode.system =>
+            MediaQuery.platformBrightnessOf(context) == Brightness.dark,
+        };
+        return TopperHubBackground(
+          isDark: isDark,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
     );
   }
 }
