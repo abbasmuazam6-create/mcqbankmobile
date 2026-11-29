@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/providers/core_providers.dart';
 import '../core/theme/topper_hub_theme.dart';
+import '../features/mentor/tutorial.dart';
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
 
@@ -29,9 +30,11 @@ class TopperHubApp extends ConsumerWidget {
           ThemeMode.system =>
             MediaQuery.platformBrightnessOf(context) == Brightness.dark,
         };
-        return TopperHubBackground(
-          isDark: isDark,
-          child: child ?? const SizedBox.shrink(),
+        return TutorialLayer(
+          child: TopperHubBackground(
+            isDark: isDark,
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
     );

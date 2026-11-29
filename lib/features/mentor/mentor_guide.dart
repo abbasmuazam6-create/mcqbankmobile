@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/router/routes.dart';
 import '../../core/providers/core_providers.dart';
+import 'tutorial.dart';
 
 /// The friendly guide bot. It walks a new student through the app the first
 /// time they open it, and stays available as a small "Mentor" button that
@@ -38,11 +39,13 @@ class _MentorHostState extends ConsumerState<MentorHost> {
       seen = prefs.getBool('mentor_tour_done_$uid') ?? false;
     } catch (_) {}
     if (seen || !mounted) return;
-    await showMentorTour(context);
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('mentor_tour_done_$uid', true);
-    } catch (_) {}
+    // Let the Home screen finish its first layout before spotlighting it.
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    if (!mounted) return;
+    TutorialController.instance.start(
+      GoRouter.of(context),
+      prefsKey: 'mentor_tour_done_$uid',
+    );
   }
 
   @override
@@ -54,8 +57,11 @@ class _MentorHostState extends ConsumerState<MentorHost> {
         Positioned(
           left: 12,
           bottom: 14,
-          child: _MentorBubble(
-            onTap: () => showMentorHelp(context, widget.tabIndex),
+          child: TutorialTarget(
+            id: 'mentor_bubble',
+            child: _MentorBubble(
+              onTap: () => showMentorHelp(context, widget.tabIndex),
+            ),
           ),
         ),
       ],
@@ -138,244 +144,6 @@ class _MentorBubble extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// -----------------------------------------------------------------------------
-// First-time tour
-// -----------------------------------------------------------------------------
-
-class _Slide {
-  const _Slide({
-    required this.emoji,
-    required this.title,
-    required this.body,
-    this.actionLabel,
-    this.route,
-    this.go = false,
-  });
-
-  final String emoji;
-  final String title;
-  final String body;
-  final String? actionLabel;
-  final String? route;
-
-  /// true => context.go (switch tab), false => context.push (open screen).
-  final bool go;
-}
-
-const _slides = [
-  _Slide(
-    emoji: '👋',
-    title: "Hi, I'm your Mentor!",
-    body: "I'll show you around in under a minute so you know exactly "
-        "where to start. You can always tap my button to get help again.",
-  ),
-  _Slide(
-    emoji: '☁️',
-    title: 'First, get your questions',
-    body: 'Open Profile and tap Sync once while you are online. '
-        'All MCQs are saved on your phone so you can practise offline too.',
-    actionLabel: 'Open Profile',
-    route: AppRoutes.profile,
-    go: true,
-  ),
-  _Slide(
-    emoji: '🪜',
-    title: 'Study like a ladder',
-    body: 'In Study, choose your board, then class, subject, chapter and '
-        'topic. Tap Practice anywhere on the ladder and pick how many '
-        'questions and how much time you want.',
-    actionLabel: 'Open Study',
-    route: AppRoutes.studyHub,
-    go: true,
-  ),
-  _Slide(
-    emoji: '🧪',
-    title: 'Create your own test',
-    body: 'Mix boards, classes, subjects and chapters in a simple 4-step '
-        'wizard: topics, questions, time, review. Then start!',
-    actionLabel: 'Create a test',
-    route: AppRoutes.testBuilder,
-  ),
-  _Slide(
-    emoji: '📖',
-    title: 'A new word every day',
-    body: 'Your Home screen shows a word of the day with its Urdu meaning. '
-        'Tap Got it to build a daily streak and grow your vocabulary.',
-  ),
-  _Slide(
-    emoji: '🎮',
-    title: 'Play to warm up',
-    body: 'Games have endless levels with timers and move limits. '
-        'Earn stars and unlock harder levels.',
-    actionLabel: 'Open games',
-    route: AppRoutes.games,
-  ),
-  _Slide(
-    emoji: '🏆',
-    title: 'Climb the leaderboard',
-    body: 'Every correct answer gives 10 points. Review your mistakes '
-        'regularly: that is the fastest way to improve.',
-    actionLabel: 'See leaderboard',
-    route: AppRoutes.leaderboard,
-  ),
-  _Slide(
-    emoji: '🚀',
-    title: "You're ready!",
-    body: 'Start with a short practice of 10 questions. '
-        "I'm just a tap away if you need me.",
-  ),
-];
-
-Future<void> showMentorTour(BuildContext context) {
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    isDismissible: true,
-    useSafeArea: true,
-    showDragHandle: true,
-    builder: (_) => _TourSheet(hostContext: context),
-  );
-}
-
-class _TourSheet extends StatefulWidget {
-  const _TourSheet({required this.hostContext});
-  final BuildContext hostContext;
-
-  @override
-  State<_TourSheet> createState() => _TourSheetState();
-}
-
-class _TourSheetState extends State<_TourSheet> {
-  final PageController _controller = PageController();
-  int _page = 0;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _openRoute(_Slide s) {
-    final router = GoRouter.of(widget.hostContext);
-    Navigator.of(context).pop();
-    if (s.go) {
-      router.go(s.route!);
-    } else {
-      router.push(s.route!);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final last = _page == _slides.length - 1;
-
-    return SizedBox(
-      height: 460,
-      child: Column(
-        children: [
-          Expanded(
-            child: PageView.builder(
-              controller: _controller,
-              itemCount: _slides.length,
-              onPageChanged: (i) => setState(() => _page = i),
-              itemBuilder: (context, i) {
-                final s = _slides[i];
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const MentorAvatar(size: 52),
-                          const SizedBox(width: 12),
-                          Text(s.emoji, style: const TextStyle(fontSize: 46)),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        s.title,
-                        textAlign: TextAlign.center,
-                        style: textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        s.body,
-                        textAlign: TextAlign.center,
-                        style: textTheme.bodyLarge
-                            ?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                      if (s.actionLabel != null) ...[
-                        const SizedBox(height: 16),
-                        OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(160, 46)),
-                          onPressed: () => _openRoute(s),
-                          child: Text(s.actionLabel!),
-                        ),
-                      ],
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var i = 0; i < _slides.length; i++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: i == _page ? 22 : 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(4),
-                    color: i == _page
-                        ? scheme.primary
-                        : scheme.surfaceContainerHighest,
-                  ),
-                ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
-            child: Row(
-              children: [
-                if (!last)
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Skip'),
-                  ),
-                const Spacer(),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                      minimumSize: const Size(140, 48)),
-                  onPressed: () {
-                    if (last) {
-                      Navigator.of(context).pop();
-                    } else {
-                      _controller.nextPage(
-                        duration: const Duration(milliseconds: 280),
-                        curve: Curves.easeOut,
-                      );
-                    }
-                  },
-                  child: Text(last ? "Let's go!" : 'Next'),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -515,10 +283,14 @@ Future<void> showMentorHelp(BuildContext context, int tabIndex) {
             TextButton.icon(
               onPressed: () {
                 Navigator.of(sheetContext).pop();
-                showMentorTour(context);
+                TutorialController.instance.start(
+                  router,
+                  prefsKey:
+                      'mentor_tour_done_${ProviderScope.containerOf(context).read(currentUserIdProvider)}',
+                );
               },
               icon: const Icon(Icons.replay_rounded),
-              label: const Text('Replay the full tour'),
+              label: const Text('Replay the guided tour'),
             ),
           ],
         ),

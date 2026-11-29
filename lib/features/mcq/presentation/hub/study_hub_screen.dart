@@ -1,3 +1,4 @@
+import '../../../mentor/tutorial.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -82,12 +83,15 @@ class _StudyHubScreenState extends ConsumerState<StudyHubScreen> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: _QuickStartCard(
-                    icon: Icons.tune_rounded,
-                    title: 'Custom test',
-                    subtitle: 'Pick topics & time',
-                    color: AppColors.warning,
-                    onTap: () => context.push(AppRoutes.testBuilder),
+                  child: TutorialTarget(
+                    id: 'study_create_test',
+                    child: _QuickStartCard(
+                      icon: Icons.tune_rounded,
+                      title: 'Custom test',
+                      subtitle: 'Pick topics & time',
+                      color: AppColors.warning,
+                      onTap: () => context.push(AppRoutes.testBuilder),
+                    ),
                   ),
                 ),
               ],

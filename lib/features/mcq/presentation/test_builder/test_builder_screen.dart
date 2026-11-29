@@ -1,3 +1,4 @@
+import '../../../mentor/tutorial.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -289,12 +290,15 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
               const SizedBox(height: 14),
 
               if (_stage == 0) ...[
-                _OptionCard(
-                  icon: Icons.all_inclusive_rounded,
-                  title: 'Everything',
-                  subtitle: 'All boards and subjects · '
-                      '${index.roots.fold<int>(0, (a, r) => a + (stats[r.id]?.total ?? 0))} questions',
-                  onTap: () => _finishTopics(<String>{}),
+                TutorialTarget(
+                  id: 'tb_everything',
+                  child: _OptionCard(
+                    icon: Icons.all_inclusive_rounded,
+                    title: 'Everything',
+                    subtitle: 'All boards and subjects · '
+                        '${index.roots.fold<int>(0, (a, r) => a + (stats[r.id]?.total ?? 0))} questions',
+                    onTap: () => _finishTopics(<String>{}),
+                  ),
                 ),
                 const SizedBox(height: 12),
               ],
@@ -448,17 +452,20 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
                   style: textTheme.titleLarge
                       ?.copyWith(fontWeight: FontWeight.w800)),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final n in const [10, 20, 30, 50, 100])
-                    ChoiceChip(
-                      label: Text('$n'),
-                      selected: _count == n,
-                      onSelected: (_) => setState(() => _count = n),
-                    ),
-                ],
+              TutorialTarget(
+                id: 'tb_count',
+                child: Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (final n in const [10, 20, 30, 50, 100])
+                      ChoiceChip(
+                        label: Text('$n'),
+                        selected: _count == n,
+                        onSelected: (_) => setState(() => _count = n),
+                      ),
+                  ],
+                ),
               ),
               Slider(
                 min: 5,
@@ -511,6 +518,7 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
           ),
         ),
         _BottomBar(
+          targetId: 'tb_continue_size',
           primaryLabel: 'Continue',
           onPrimary: () => _goTo(_Phase.time),
         ),
@@ -598,6 +606,7 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
           ),
         ),
         _BottomBar(
+          targetId: 'tb_continue_time',
           primaryLabel: 'Continue',
           onPrimary: () => _goTo(_Phase.review),
         ),
@@ -672,6 +681,7 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
           ),
         ),
         _BottomBar(
+          targetId: 'tb_start',
           primaryLabel: _timed ? 'Start timed test' : 'Start practice',
           primaryIcon: _timed ? Icons.timer_outlined : Icons.play_arrow_rounded,
           onPrimary: () => _start(index),
@@ -822,8 +832,10 @@ class _BottomBar extends StatelessWidget {
     required this.onPrimary,
     this.primaryIcon,
     this.secondary,
+    this.targetId,
   });
 
+  final String? targetId;
   final String primaryLabel;
   final VoidCallback? onPrimary;
   final IconData? primaryIcon;
@@ -839,16 +851,21 @@ class _BottomBar extends StatelessWidget {
           children: [
             if (secondary != null) ...[secondary!, const SizedBox(width: 8)],
             Expanded(
-              child: primaryIcon == null
-                  ? FilledButton(
-                      onPressed: onPrimary,
-                      child: Text(primaryLabel),
-                    )
-                  : FilledButton.icon(
-                      onPressed: onPrimary,
-                      icon: Icon(primaryIcon),
-                      label: Text(primaryLabel),
-                    ),
+              child: () {
+                final button = primaryIcon == null
+                    ? FilledButton(
+                        onPressed: onPrimary,
+                        child: Text(primaryLabel),
+                      )
+                    : FilledButton.icon(
+                        onPressed: onPrimary,
+                        icon: Icon(primaryIcon),
+                        label: Text(primaryLabel),
+                      );
+                return targetId == null
+                    ? button
+                    : TutorialTarget(id: targetId!, child: button);
+              }(),
             ),
           ],
         ),

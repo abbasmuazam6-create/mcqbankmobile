@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../app/theme/app_colors.dart';
+import '../mentor/tutorial.dart';
 import 'game_framework.dart';
 import 'memory_match_game.dart';
 import 'number_pattern_game.dart';
@@ -121,6 +122,9 @@ class _GamesScreenState extends State<GamesScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Card(
+                key: g.id == _games.first.id
+                    ? TutorialController.instance.keyFor('games_first')
+                    : null,
                 child: InkWell(
                   borderRadius: BorderRadius.circular(18),
                   onTap: () => _open(g),

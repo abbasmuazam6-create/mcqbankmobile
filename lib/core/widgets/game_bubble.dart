@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../app/router/routes.dart';
+import '../../features/mentor/tutorial.dart';
 
 /// A small draggable bubble that floats above the main tabs and opens the
 /// Games screen. Drag it anywhere; it snaps to the nearest screen edge.
@@ -60,7 +61,9 @@ class _GameBubbleState extends State<GameBubble>
                   _pos = Offset(snapRight ? maxX - 8 : 8, p.dy);
                 }),
                 onTap: () => context.push(AppRoutes.games),
-                child: ScaleTransition(
+                child: TutorialTarget(
+                  id: 'game_bubble',
+                  child: ScaleTransition(
                   scale: Tween<double>(begin: 0.94, end: 1.06).animate(
                     CurvedAnimation(parent: _pulse, curve: Curves.easeInOut),
                   ),
@@ -92,6 +95,7 @@ class _GameBubbleState extends State<GameBubble>
                       ),
                     ),
                   ),
+                ),
                 ),
               ),
             ),

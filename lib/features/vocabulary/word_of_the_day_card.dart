@@ -3,6 +3,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/router/routes.dart';
+import '../mentor/tutorial.dart';
 import 'vocab_words.dart';
 
 /// Highlighted "Word of the day" card for the home screen: bold gradient,
@@ -260,7 +261,9 @@ class _WordOfTheDayCardState extends State<WordOfTheDayCard> {
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      FilledButton.icon(
+                      TutorialTarget(
+                        id: 'home_word_gotit',
+                        child: FilledButton.icon(
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(110, 44),
                           backgroundColor:
@@ -273,6 +276,7 @@ class _WordOfTheDayCardState extends State<WordOfTheDayCard> {
                             ? Icons.check_circle_rounded
                             : Icons.check_circle_outline_rounded),
                         label: Text(done ? 'Learned' : 'Got it'),
+                      ),
                       ),
                       const SizedBox(width: 10),
                       if (streak > 0)

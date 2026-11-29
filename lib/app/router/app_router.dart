@@ -25,6 +25,7 @@ import '../../features/games/games_screen.dart';
 import '../../features/leaderboard/leaderboard_screen.dart';
 import '../../core/widgets/game_bubble.dart';
 import '../../features/mentor/mentor_guide.dart';
+import '../../features/mentor/tutorial.dart';
 import 'routes.dart';
 
 class _GoRouterRefreshStream extends ChangeNotifier {
@@ -207,7 +208,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   label: 'Home',
                 ),
                 NavigationDestination(
-                  icon: Icon(Icons.menu_book_outlined),
+                  icon: TutorialTarget(
+                    id: 'nav_study',
+                    child: Icon(Icons.menu_book_outlined),
+                  ),
                   selectedIcon: Icon(Icons.menu_book),
                   label: 'Study',
                 ),

@@ -13,6 +13,7 @@ import '../../../../core/providers/core_providers.dart';
 import '../../../../core/theme/topper_hub_theme.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../mcq/presentation/widgets/start_session_sheet.dart';
+import '../../../mentor/tutorial.dart';
 import '../../../vocabulary/word_of_the_day_card.dart';
 import '../widgets/daily_goal_card.dart';
 
@@ -888,6 +889,7 @@ class _WaterRipplesPainter extends CustomPainter {
 
 class _LiquidWaterSurface extends StatefulWidget {
   const _LiquidWaterSurface({
+    super.key,
     required this.child,
     required this.isDark,
     this.accent = TopperHubColors.cyan,
@@ -1431,6 +1433,9 @@ class _WaterStudyModesGrid extends StatelessWidget {
           itemBuilder: (context, index) {
             final (title, subtitle, icon, color, callback) = items[index];
             return _LiquidWaterSurface(
+              key: title == 'Leaderboard'
+                  ? TutorialController.instance.keyFor('home_leaderboard')
+                  : null,
               isDark: palette.isDark,
               accent: color,
               borderRadius: 22,

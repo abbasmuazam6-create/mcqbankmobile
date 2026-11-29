@@ -1,3 +1,4 @@
+import '../../../mentor/tutorial.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../app/router/routes.dart';
 import '../../../../core/widgets/result_hero.dart';
@@ -494,7 +495,10 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
               for (var i = 0; i < question.options.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: OptionTile(
+                  child: _maybeTarget(
+                    i == 0,
+                    'practice_option_0',
+                    OptionTile(
                     index: i,
                     text: question.options[i],
                     selected: _selectedOption == i,
@@ -503,6 +507,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                     onTap: _submitted
                         ? null
                         : () => setState(() => _selectedOption = i),
+                  ),
                   ),
                 ),
               if (_submitted) ...[
@@ -532,7 +537,9 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                   const SizedBox(width: 12),
                 ],
                 Expanded(
-                  child: _submitted
+                  child: TutorialTarget(
+                    id: 'practice_primary',
+                    child: _submitted
                       ? FilledButton(
                           onPressed: _nextQuestion,
                           child: Text(
@@ -546,6 +553,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
                               _selectedOption == null ? null : _submitCurrent,
                           child: const Text('Check answer'),
                         ),
+                  ),
                 ),
               ],
             ),
@@ -698,3 +706,6 @@ class _SummaryPill extends StatelessWidget {
     );
   }
 }
+
+Widget _maybeTarget(bool on, String id, Widget child) =>
+    on ? TutorialTarget(id: id, child: child) : child;
