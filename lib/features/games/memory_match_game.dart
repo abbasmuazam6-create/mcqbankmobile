@@ -21,9 +21,22 @@ const _levels = [
   _MemoryLevel(18, 6, 40, 160),
 ];
 
+/// Levels beyond the table get harder forever: more pairs (up to 24), then
+/// fewer spare moves and less time.
+_MemoryLevel _specFor(int level) {
+  if (level <= _levels.length) return _levels[level - 1];
+  final e = level - _levels.length;
+  final pairs = (18 + e ~/ 2).clamp(18, 24);
+  final cols = pairs > 20 ? 6 : 6;
+  final spare = (12 - e ~/ 2).clamp(3, 12);
+  final seconds = (160 - 4 * e).clamp(pairs * 4, 160);
+  return _MemoryLevel(pairs, cols, pairs * 2 + spare, seconds);
+}
+
 const _symbols = [
   '📚', '✏️', '🧠', '🔬', '🌍', '🧮', '💡', '🎯', '🚀', '🎨',
   '🎵', '⚽', '🍎', '🌙', '⭐', '🔑', '🧩', '🏆',
+  '🌈', '🔥', '🎲', '🪁', '🦉', '🧭',
 ];
 
 GameLevelsScreen memoryMatchLevels() => GameLevelsScreen(
@@ -31,9 +44,8 @@ GameLevelsScreen memoryMatchLevels() => GameLevelsScreen(
       title: 'Memory Match',
       icon: Icons.grid_view_rounded,
       color: AppColors.success,
-      levelCount: _levels.length,
       rules: (l) {
-        final s = _levels[l - 1];
+        final s = _specFor(l);
         return 'Find all ${s.pairs} pairs using at most ${s.moves} moves '
             'within ${s.seconds} seconds. A move is two cards turned over.';
       },
@@ -50,7 +62,7 @@ class MemoryMatchGame extends StatefulWidget {
 
 class _MemoryMatchGameState extends State<MemoryMatchGame>
     with GameTimerMixin<MemoryMatchGame> {
-  late final _MemoryLevel _spec = _levels[widget.level - 1];
+  late final _MemoryLevel _spec = _specFor(widget.level);
   late List<String> _cards;
   final Set<int> _matched = {};
   final List<int> _open = [];

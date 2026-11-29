@@ -24,14 +24,25 @@ const _levels = [
   _ScrambleLevel(7, 8, 30, 2, 1),
 ];
 
+_ScrambleLevel _specFor(int level) {
+  if (level <= _levels.length) return _levels[level - 1];
+  final e = level - _levels.length;
+  return _ScrambleLevel(
+    (7 + e ~/ 3).clamp(7, 12),
+    (8 + e ~/ 4).clamp(8, 10),
+    (30 - e ~/ 2).clamp(18, 30),
+    2,
+    1,
+  );
+}
+
 GameLevelsScreen wordScrambleLevels() => GameLevelsScreen(
       gameId: 'scramble',
       title: 'Word Scramble',
       icon: Icons.shuffle_rounded,
       color: const Color(0xFF8B5CF6),
-      levelCount: _levels.length,
       rules: (l) {
-        final s = _levels[l - 1];
+        final s = _specFor(l);
         return 'Unscramble ${s.rounds} words, ${s.seconds} seconds each. '
             'Wrong guesses cost a life (you have ${s.lives}). '
             'You can use ${s.hints} hint${s.hints == 1 ? '' : 's'}.';
@@ -49,7 +60,7 @@ class WordScrambleGame extends StatefulWidget {
 
 class _WordScrambleGameState extends State<WordScrambleGame>
     with GameTimerMixin<WordScrambleGame> {
-  late final _ScrambleLevel _spec = _levels[widget.level - 1];
+  late final _ScrambleLevel _spec = _specFor(widget.level);
   final _rng = math.Random();
   late final List<VocabWord> _deck = _pickWords();
   int _round = 0;

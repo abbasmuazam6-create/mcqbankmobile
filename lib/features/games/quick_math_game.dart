@@ -25,14 +25,25 @@ const _levels = [
   _MathLevel(20, 45, 2, 300, [0, 1, 2, 3]),
 ];
 
+_MathLevel _specFor(int level) {
+  if (level <= _levels.length) return _levels[level - 1];
+  final e = level - _levels.length;
+  return _MathLevel(
+    20 + e,
+    (45 - e ~/ 2).clamp(30, 45),
+    2,
+    300 + 50 * e,
+    const [0, 1, 2, 3],
+  );
+}
+
 GameLevelsScreen quickMathLevels() => GameLevelsScreen(
       gameId: 'math',
       title: 'Quick Math',
       icon: Icons.calculate_rounded,
       color: AppColors.brand,
-      levelCount: _levels.length,
       rules: (l) {
-        final s = _levels[l - 1];
+        final s = _specFor(l);
         return 'Solve ${s.target} sums in ${s.seconds} seconds. '
             'You have ${s.lives} lives: every wrong answer costs one.';
       },
@@ -49,7 +60,7 @@ class QuickMathGame extends StatefulWidget {
 
 class _QuickMathGameState extends State<QuickMathGame>
     with GameTimerMixin<QuickMathGame> {
-  late final _MathLevel _spec = _levels[widget.level - 1];
+  late final _MathLevel _spec = _specFor(widget.level);
   final _rng = math.Random();
   int _solved = 0;
   late int _lives = _spec.lives;

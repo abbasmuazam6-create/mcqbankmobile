@@ -22,14 +22,23 @@ const _levels = [
   _QuizLevel(14, 8, 2),
 ];
 
+_QuizLevel _specFor(int level) {
+  if (level <= _levels.length) return _levels[level - 1];
+  final e = level - _levels.length;
+  return _QuizLevel(
+    (14 + e ~/ 2).clamp(14, 25),
+    (8 - e ~/ 3).clamp(5, 8),
+    2,
+  );
+}
+
 GameLevelsScreen wordQuizLevels() => GameLevelsScreen(
       gameId: 'wordquiz',
       title: 'Word Quiz',
       icon: Icons.translate_rounded,
       color: AppColors.warning,
-      levelCount: _levels.length,
       rules: (l) {
-        final s = _levels[l - 1];
+        final s = _specFor(l);
         return 'Answer ${s.rounds} words. You get ${s.secondsPerQuestion} '
             'seconds per word and ${s.lives} lives: a wrong answer or a '
             'timeout costs one.';
@@ -47,7 +56,7 @@ class WordQuizGame extends StatefulWidget {
 
 class _WordQuizGameState extends State<WordQuizGame>
     with GameTimerMixin<WordQuizGame> {
-  late final _QuizLevel _spec = _levels[widget.level - 1];
+  late final _QuizLevel _spec = _specFor(widget.level);
   final _rng = math.Random();
   late final List<VocabWord> _deck =
       ([...kVocabWords]..shuffle(_rng)).take(_spec.rounds).toList();

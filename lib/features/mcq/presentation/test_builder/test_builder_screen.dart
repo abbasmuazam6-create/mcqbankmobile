@@ -24,11 +24,12 @@ class TestBuilderScreen extends ConsumerStatefulWidget {
 class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
   _Phase _phase = _Phase.topics;
 
-  // Step 1 state
-  final List<db.CurriculumNode> _path = [];
-  final Set<String> _multi = {};
+  // Step 1 state: one set of ticked nodes per ladder stage. Stage 0 holds
+  // boards, stage 1 the classes inside the ticked boards, and so on, so the
+  // student can tick several things at every level.
+  List<Set<String>> _stageSel = [<String>{}];
+  int _stage = 0;
   final Set<String> _expanded = {};
-  bool _everything = false; // "all topics" chosen explicitly
   Set<String> _finalIds = {};
 
   // Step 2 state
@@ -55,12 +56,10 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
   void _back() {
     switch (_phase) {
       case _Phase.topics:
-        if (_path.isNotEmpty) {
+        if (_stage > 0) {
           setState(() {
-            _path.removeLast();
-            _multi.clear();
+            _stage -= 1;
             _expanded.clear();
-            _everything = false;
           });
         } else {
           context.pop();
@@ -75,10 +74,9 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
   }
 
   /// Leaves step 1 with a final selection.
-  void _finishTopics(Set<String> ids, {bool everything = false}) {
+  void _finishTopics(Set<String> ids) {
     setState(() {
       _finalIds = ids;
-      _everything = everything;
       _phase = _Phase.size;
     });
   }
@@ -116,7 +114,7 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
     final index = NodeIndex(nodes.valueOrNull ?? const []);
 
     return PopScope(
-      canPop: _phase == _Phase.topics && _path.isEmpty,
+      canPop: _phase == _Phase.topics && _stage == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
@@ -148,8 +146,42 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
   }
 
   // ---------------------------------------------------------------------------
-  // Step 1: topics
+  // Step 1: topics (multi-select at every level)
   // ---------------------------------------------------------------------------
+
+  Set<String> get _sel => _stageSel[_stage];
+
+  /// Options for the current stage, grouped under the ticked parents of the
+  /// previous stage.
+  List<({db.CurriculumNode? parent, List<db.CurriculumNode> nodes})> _groups(
+    NodeIndex index,
+  ) {
+    if (_stage == 0) return [(parent: null, nodes: index.roots)];
+    final out = <({db.CurriculumNode? parent, List<db.CurriculumNode> nodes})>[];
+    for (final id in _stageSel[_stage - 1]) {
+      final parent = index.byId[id];
+      if (parent == null) continue;
+      final kids = index.childrenOf(id);
+      if (kids.isNotEmpty) out.add((parent: parent, nodes: kids));
+    }
+    return out;
+  }
+
+  String _pathLabel(NodeIndex index, db.CurriculumNode node) {
+    final names = [
+      ...index.ancestorsOf(node.id).map((a) => a.title),
+      node.title,
+    ].where((t) => t.isNotEmpty);
+    return names.join(' › ');
+  }
+
+  void _goDeeper() {
+    setState(() {
+      _stageSel = [..._stageSel.sublist(0, _stage + 1), <String>{}];
+      _stage += 1;
+      _expanded.clear();
+    });
+  }
 
   Widget _buildTopics(NodeIndex index, Map<String, NodeStats> stats) {
     final scheme = Theme.of(context).colorScheme;
@@ -163,32 +195,39 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
             'You can still build a test from all available questions, or sync '
             'from your Profile first.',
         actionLabel: 'Use all questions',
-        onAction: () => _finishTopics({}, everything: true),
+        onAction: () => _finishTopics({}),
       );
     }
 
-    final parent = _path.isEmpty ? null : _path.last;
-    final options = parent == null ? index.roots : index.childrenOf(parent.id);
-    final isLeafLevel = options.isNotEmpty &&
-        options.every((n) {
-          final l = n.level.toLowerCase();
-          return l == 'chapter' || l == 'topic';
-        });
+    final groups = _groups(index);
+    final allNodes = groups.expand((g) => g.nodes).toList();
 
-    // Nothing deeper to choose: use the picked node directly.
-    if (options.isEmpty && parent != null) {
+    // Nothing deeper to show: use the previous stage's selection.
+    if (allNodes.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _phase == _Phase.topics) {
-          _finishTopics({parent.id});
+          _finishTopics({..._stageSel[_stage - 1]});
         }
       });
       return const Center(child: CircularProgressIndicator());
     }
 
-    final nextLevel = options.isEmpty ? '' : levelLabel(options.first.level);
-    final heading = isLeafLevel
-        ? 'Tick the ${nextLevel.toLowerCase()}s you want'
-        : 'Choose a ${nextLevel.toLowerCase()}';
+    final isLeafLevel = allNodes.every((n) {
+      final l = n.level.toLowerCase();
+      return l == 'chapter' || l == 'topic';
+    });
+    final levelName = levelLabel(allNodes.first.level).toLowerCase();
+    final sel = _sel;
+    final canDeeper = sel.any(index.hasChildren);
+    final nextLabel = () {
+      for (final id in sel) {
+        final kids = index.childrenOf(id);
+        if (kids.isNotEmpty) return levelLabel(kids.first.level);
+      }
+      return '';
+    }();
+    final allIds = allNodes.map((n) => n.id).toSet();
+    final allTicked = allIds.isNotEmpty && allIds.every(sel.contains);
 
     return Column(
       children: [
@@ -196,110 +235,135 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             children: [
-              // Breadcrumb so students always know where they are.
-              if (_path.isNotEmpty)
+              // What was already chosen on the way here (tap to go back).
+              if (_stage > 0)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Wrap(
                     spacing: 6,
                     runSpacing: 6,
-                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      ActionChip(
-                        avatar: const Icon(Icons.home_rounded, size: 16),
-                        label: const Text('Start'),
-                        onPressed: () => setState(() {
-                          _path.clear();
-                          _multi.clear();
-                          _expanded.clear();
-                        }),
-                      ),
-                      for (var i = 0; i < _path.length; i++) ...[
-                        const Icon(Icons.chevron_right_rounded, size: 18),
+                      for (var i = 0; i < _stage; i++)
                         ActionChip(
-                          label: Text(_path[i].title),
+                          avatar: const Icon(Icons.edit_rounded, size: 14),
+                          label: Text(
+                            _stageSel[i]
+                                .map((id) => index.byId[id]?.title ?? id)
+                                .join(', '),
+                          ),
                           onPressed: () => setState(() {
-                            _path.removeRange(i + 1, _path.length);
-                            _multi.clear();
+                            _stage = i;
                             _expanded.clear();
                           }),
                         ),
-                      ],
                     ],
                   ),
                 ),
-              Text(
-                heading,
-                style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Choose your ${levelName}s',
+                      style: textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      if (allTicked) {
+                        sel.clear();
+                      } else {
+                        sel
+                          ..clear()
+                          ..addAll(allIds);
+                      }
+                    }),
+                    child: Text(allTicked ? 'Clear all' : 'Select all'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 4),
               Text(
-                isLeafLevel
-                    ? 'Pick one or more. Tick a chapter to include all its topics.'
-                    : 'Tap one to continue.',
+                'Tick as many as you like${isLeafLevel ? '. Tick a chapter to include all its topics.' : '.'}',
                 style: TextStyle(color: scheme.onSurfaceVariant),
               ),
               const SizedBox(height: 14),
 
-              // "Use everything here" shortcut.
-              _OptionCard(
-                icon: Icons.all_inclusive_rounded,
-                title: parent == null
-                    ? 'All boards and subjects'
-                    : 'All of ${parent.title}',
-                subtitle: parent == null
-                    ? '${_sumTotal(index.roots, stats)} questions'
-                    : '${stats[parent.id]?.total ?? 0} questions',
-                highlighted: false,
-                onTap: () => _finishTopics(
-                  parent == null ? <String>{} : {parent.id},
-                  everything: parent == null,
+              if (_stage == 0) ...[
+                _OptionCard(
+                  icon: Icons.all_inclusive_rounded,
+                  title: 'Everything',
+                  subtitle: 'All boards and subjects · '
+                      '${index.roots.fold<int>(0, (a, r) => a + (stats[r.id]?.total ?? 0))} questions',
+                  onTap: () => _finishTopics(<String>{}),
                 ),
-              ),
-              const SizedBox(height: 8),
+                const SizedBox(height: 12),
+              ],
 
-              if (isLeafLevel)
-                ..._treeRows(options, index, stats, 0)
-              else
-                for (final n in options)
+              for (final g in groups) ...[
+                if (g.parent != null)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: _OptionCard(
-                      icon: iconForLevel(n.level),
-                      title: n.title.isEmpty ? n.id : n.title,
-                      subtitle: '${stats[n.id]?.total ?? 0} questions',
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => setState(() {
-                        _path.add(n);
-                        _multi.clear();
-                        _expanded.clear();
-                      }),
+                    padding: const EdgeInsets.only(top: 6, bottom: 8),
+                    child: Row(
+                      children: [
+                        Icon(iconForLevel(g.parent!.level),
+                            size: 16, color: scheme.primary),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'In ${_pathLabel(index, g.parent!)}',
+                            style: textTheme.labelLarge?.copyWith(
+                              color: scheme.primary,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                if (isLeafLevel)
+                  ..._treeRows(g.nodes, index, stats, 0)
+                else
+                  for (final n in g.nodes)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: _OptionCard(
+                        icon: iconForLevel(n.level),
+                        title: n.title.isEmpty ? n.id : n.title,
+                        subtitle: '${stats[n.id]?.total ?? 0} questions'
+                            '${index.hasChildren(n.id) ? ' · has ${levelLabel(index.childrenOf(n.id).first.level).toLowerCase()}s' : ''}',
+                        highlighted: sel.contains(n.id),
+                        leading: Checkbox(
+                          value: sel.contains(n.id),
+                          onChanged: (_) => _toggleMulti(n.id, index),
+                        ),
+                        onTap: () => _toggleMulti(n.id, index),
+                      ),
+                    ),
+              ],
             ],
           ),
         ),
-        if (isLeafLevel)
-          _BottomBar(
-            secondary: TextButton(
-              onPressed: () => setState(() {
-                _multi
-                  ..clear()
-                  ..addAll(options.map((o) => o.id));
-              }),
-              child: const Text('Select all'),
-            ),
-            primaryLabel: _multi.isEmpty
-                ? 'Pick at least one'
-                : 'Continue (${_multi.length})',
-            onPrimary: _multi.isEmpty ? null : () => _finishTopics({..._multi}),
-          ),
+        _BottomBar(
+          secondary: (!isLeafLevel && canDeeper)
+              ? OutlinedButton(
+                  onPressed: sel.isEmpty ? null : () => _finishTopics({...sel}),
+                  child: Text('Use these (${sel.length})'),
+                )
+              : null,
+          primaryLabel: sel.isEmpty
+              ? 'Tick at least one'
+              : (canDeeper && !isLeafLevel
+                  ? 'Next: $nextLabel'
+                  : 'Continue (${sel.length})'),
+          onPrimary: sel.isEmpty
+              ? null
+              : (canDeeper && !isLeafLevel
+                  ? _goDeeper
+                  : () => _finishTopics({...sel})),
+        ),
       ],
     );
   }
-
-  int _sumTotal(List<db.CurriculumNode> nodes, Map<String, NodeStats> stats) =>
-      nodes.fold<int>(0, (a, n) => a + (stats[n.id]?.total ?? 0));
 
   /// Checkbox rows for chapters (expandable into topics).
   List<Widget> _treeRows(
@@ -311,8 +375,8 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
     final rows = <Widget>[];
     for (final n in nodes) {
       final coveredByParent =
-          index.ancestorsOf(n.id).any((a) => _multi.contains(a.id));
-      final checked = _multi.contains(n.id) || coveredByParent;
+          index.ancestorsOf(n.id).any((a) => _sel.contains(a.id));
+      final checked = _sel.contains(n.id) || coveredByParent;
       final hasKids = index.hasChildren(n.id);
       final open = _expanded.contains(n.id);
       rows.add(
@@ -349,11 +413,13 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
 
   void _toggleMulti(String id, NodeIndex index) {
     setState(() {
-      if (_multi.contains(id)) {
-        _multi.remove(id);
+      final sel = _sel;
+      if (sel.contains(id)) {
+        sel.remove(id);
       } else {
-        _multi.removeWhere((s) => index.ancestorsOf(s).any((a) => a.id == id));
-        _multi.add(id);
+        // Ticking a parent replaces any ticked descendants.
+        sel.removeWhere((s) => index.ancestorsOf(s).any((a) => a.id == id));
+        sel.add(id);
       }
     });
   }

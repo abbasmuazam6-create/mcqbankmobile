@@ -207,7 +207,6 @@ class GameLevelsScreen extends StatefulWidget {
     required this.title,
     required this.icon,
     required this.color,
-    required this.levelCount,
     required this.rules,
     required this.builder,
   });
@@ -216,7 +215,6 @@ class GameLevelsScreen extends StatefulWidget {
   final String title;
   final IconData icon;
   final Color color;
-  final int levelCount;
 
   /// One or two lines describing the goal, time and move limit of a level.
   final String Function(int level) rules;
@@ -248,6 +246,15 @@ class _GameLevelsScreenState extends State<GameLevelsScreen> {
   }
 
   bool _unlocked(int level) => level == 1 || (_stars[level - 1] ?? 0) > 0;
+
+  /// Highest level the student has cleared in a row from level 1.
+  int get _cleared {
+    var n = 0;
+    while ((_stars[n + 1] ?? 0) > 0) {
+      n++;
+    }
+    return n;
+  }
 
   Future<void> _play(int level, {bool showRules = true}) async {
     if (showRules) {
@@ -300,7 +307,7 @@ class _GameLevelsScreenState extends State<GameLevelsScreen> {
     }
     if (!mounted) return;
 
-    final hasNext = outcome.won && level < widget.levelCount;
+    final hasNext = outcome.won; // levels never run out
     final action = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -372,13 +379,13 @@ class _GameLevelsScreenState extends State<GameLevelsScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Complete a level to unlock the next one.',
+                        'Endless levels: every win unlocks a harder one.',
                         style: TextStyle(color: scheme.onSurfaceVariant),
                       ),
                     ),
                     const Icon(Icons.star_rounded, color: AppColors.warning),
                     Text(
-                      ' $total / ${widget.levelCount * 3}',
+                      ' $total',
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ],
@@ -387,7 +394,9 @@ class _GameLevelsScreenState extends State<GameLevelsScreen> {
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  itemCount: widget.levelCount,
+                  // Show everything cleared, the current level and a few
+                  // locked ones ahead. More appear as the student wins.
+                  itemCount: _cleared + 4 < 9 ? 9 : _cleared + 4,
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 3,
                     mainAxisSpacing: 12,

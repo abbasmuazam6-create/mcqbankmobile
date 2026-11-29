@@ -22,14 +22,24 @@ const _levels = [
   _PatternLevel(12, 12, 2, 4),
 ];
 
+_PatternLevel _specFor(int level) {
+  if (level <= _levels.length) return _levels[level - 1];
+  final e = level - _levels.length;
+  return _PatternLevel(
+    (12 + e ~/ 2).clamp(12, 20),
+    (12 - e ~/ 3).clamp(7, 12),
+    2,
+    4,
+  );
+}
+
 GameLevelsScreen numberPatternLevels() => GameLevelsScreen(
       gameId: 'pattern',
       title: 'Number Pattern',
       icon: Icons.pin_rounded,
       color: const Color(0xFFEC4899),
-      levelCount: _levels.length,
       rules: (l) {
-        final s = _levels[l - 1];
+        final s = _specFor(l);
         return 'Find the missing number in ${s.rounds} sequences. '
             '${s.seconds} seconds each, ${s.lives} lives.';
       },
@@ -52,7 +62,7 @@ class NumberPatternGame extends StatefulWidget {
 
 class _NumberPatternGameState extends State<NumberPatternGame>
     with GameTimerMixin<NumberPatternGame> {
-  late final _PatternLevel _spec = _levels[widget.level - 1];
+  late final _PatternLevel _spec = _specFor(widget.level);
   final _rng = math.Random();
   int _round = 0;
   late int _lives = _spec.lives;

@@ -14,7 +14,6 @@ class _GameInfo {
     this.subtitle,
     this.icon,
     this.color,
-    this.levels,
     this.open,
   );
   final String id;
@@ -22,21 +21,20 @@ class _GameInfo {
   final String subtitle;
   final IconData icon;
   final Color color;
-  final int levels;
   final Widget Function() open;
 }
 
 final List<_GameInfo> _games = [
   _GameInfo('math', 'Quick Math', 'Beat the clock. Limited lives.',
-      Icons.calculate_rounded, AppColors.brand, 8, quickMathLevels),
+      Icons.calculate_rounded, AppColors.brand, quickMathLevels),
   _GameInfo('wordquiz', 'Word Quiz', 'Pick the right meaning.',
-      Icons.translate_rounded, AppColors.warning, 8, wordQuizLevels),
+      Icons.translate_rounded, AppColors.warning, wordQuizLevels),
   _GameInfo('scramble', 'Word Scramble', 'Unscramble the vocabulary word.',
-      Icons.shuffle_rounded, const Color(0xFF8B5CF6), 8, wordScrambleLevels),
+      Icons.shuffle_rounded, const Color(0xFF8B5CF6), wordScrambleLevels),
   _GameInfo('pattern', 'Number Pattern', 'Find the missing number.',
-      Icons.pin_rounded, const Color(0xFFEC4899), 8, numberPatternLevels),
+      Icons.pin_rounded, const Color(0xFFEC4899), numberPatternLevels),
   _GameInfo('memory', 'Memory Match', 'Match pairs within a move limit.',
-      Icons.grid_view_rounded, AppColors.success, 8, memoryMatchLevels),
+      Icons.grid_view_rounded, AppColors.success, memoryMatchLevels),
 ];
 
 /// Hub of all games. Every game has levels, a time limit and a limit on
@@ -63,6 +61,15 @@ class _GamesScreenState extends State<GamesScreen> {
       if (!mounted) return;
       setState(() => _progress[g.id] = p);
     }
+  }
+
+  int _cleared(String id) {
+    final m = _progress[id] ?? const <int, int>{};
+    var n = 0;
+    while ((m[n + 1] ?? 0) > 0) {
+      n++;
+    }
+    return n;
   }
 
   Future<void> _open(_GameInfo g) async {
@@ -99,7 +106,7 @@ class _GamesScreenState extends State<GamesScreen> {
                             style: const TextStyle(
                                 fontSize: 18, fontWeight: FontWeight.w800)),
                         Text(
-                          'Clear levels to unlock harder ones.',
+                          'Endless levels. Clear one to unlock a harder one.',
                           style: TextStyle(color: scheme.onSurfaceVariant),
                         ),
                       ],
@@ -142,24 +149,8 @@ class _GamesScreenState extends State<GamesScreen> {
                               const SizedBox(height: 2),
                               Text(g.subtitle),
                               const SizedBox(height: 8),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
-                                child: LinearProgressIndicator(
-                                  minHeight: 6,
-                                  value: ((_progress[g.id]?.values
-                                                  .where((s) => s > 0)
-                                                  .length ??
-                                              0) /
-                                          g.levels)
-                                      .clamp(0.0, 1.0),
-                                  color: g.color,
-                                  backgroundColor:
-                                      g.color.withValues(alpha: 0.15),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
                               Text(
-                                '${_progress[g.id]?.values.where((s) => s > 0).length ?? 0}/${g.levels} levels',
+                                'Level ${_cleared(g.id) + 1} · ${_progress[g.id]?.values.fold<int>(0, (a, b) => a + b) ?? 0} ★',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],
