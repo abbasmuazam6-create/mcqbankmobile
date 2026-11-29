@@ -21,6 +21,7 @@ import '../../features/planner/presentation/screens/study_planner_screen.dart';
 import '../../features/profile/presentation/screens/profile_sync_screen.dart';
 import '../../features/video_hub/presentation/screens/video_list_screen.dart';
 import '../../features/video_hub/presentation/screens/video_player_screen.dart';
+import '../../features/games/games_screen.dart';
 import 'routes.dart';
 
 class _GoRouterRefreshStream extends ChangeNotifier {
@@ -107,6 +108,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 .clamp(1, 300),
           );
         },
+      ),
+      GoRoute(
+        path: AppRoutes.games,
+        builder: (context, state) => const GamesScreen(),
       ),
       GoRoute(
         path: AppRoutes.testBuilder,

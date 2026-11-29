@@ -8,6 +8,7 @@ import '../../../../core/widgets/section_header.dart';
 import '../curriculum/widgets/node_card.dart';
 import '../providers/curriculum_providers.dart';
 import '../providers/mcq_providers.dart';
+import '../widgets/start_session_sheet.dart';
 
 class StudyHubScreen extends ConsumerStatefulWidget {
   const StudyHubScreen({super.key});
@@ -65,15 +66,49 @@ class _StudyHubScreenState extends ConsumerState<StudyHubScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
           children: [
-            Text(
-              'Climb the ladder, one step at a time.',
-              style: textTheme.titleMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+            // --- 1. Start right now -------------------------------------------
+            const SectionHeader(title: 'Start now'),
+            Row(
+              children: [
+                Expanded(
+                  child: _QuickStartCard(
+                    icon: Icons.play_circle_fill_rounded,
+                    title: 'Practice',
+                    subtitle: 'Mixed questions',
+                    color: AppColors.brand,
+                    onTap: () =>
+                        startSession(context, title: 'Mixed practice'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _QuickStartCard(
+                    icon: Icons.tune_rounded,
+                    title: 'Custom test',
+                    subtitle: 'Pick topics & time',
+                    color: AppColors.warning,
+                    onTap: () => context.push(AppRoutes.testBuilder),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            dueMistakesAsync.when(
+              data: (mistakes) => _MistakeBankCard(
+                dueCount: mistakes.length,
+                onTap: () => startSession(
+                  context,
+                  title: 'Mistake Review',
+                  mistakes: true,
+                  defaultCount: 10,
+                ),
+              ),
+              loading: () => const SizedBox(height: 72),
+              error: (_, __) => const SizedBox.shrink(),
+            ),
 
-            // --- The ladder: Board -> ... -> Topic -----------------------------
+            // --- 2. Pick a subject: Board -> ... -> Topic ---------------------
+            const SizedBox(height: 24),
             nodesAsync.when(
               data: (nodes) => _LadderSection(
                 index: NodeIndex(nodes),
@@ -84,85 +119,33 @@ class _StudyHubScreenState extends ConsumerState<StudyHubScreen> {
                 padding: EdgeInsets.all(32),
                 child: Center(child: CircularProgressIndicator()),
               ),
-              error: (err, _) => Text('Could not load your path: $err'),
+              error: (err, _) => const Text('Could not load your path.'),
             ),
 
-            // --- Quick start -------------------------------------------------
+            // --- 3. Extras ------------------------------------------------------
             const SizedBox(height: 24),
-            const SectionHeader(title: 'Quick start'),
-            Row(
-              children: [
-                Expanded(
-                  child: _QuickStartCard(
-                    icon: Icons.shuffle_rounded,
-                    title: 'Mixed practice',
-                    subtitle: 'Random questions',
-                    color: AppColors.brand,
-                    onTap: () => context.push(
-                      '${AppRoutes.mcqPractice}?title=Mixed%20practice',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _QuickStartCard(
-                    icon: Icons.bolt_rounded,
-                    title: 'Quick sprint',
-                    subtitle: '10 questions',
-                    color: AppColors.warning,
-                    onTap: () => context.push(
-                      '${AppRoutes.mcqPractice}?limit=10&title=Quick%20sprint',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            dueMistakesAsync.when(
-              data: (mistakes) => _MistakeBankCard(
-                dueCount: mistakes.length,
-                onTap: () => context.push(
-                  '${AppRoutes.mcqPractice}?mode=mistakes&title=Mistake%20Review',
-                ),
-              ),
-              loading: () => const SizedBox(height: 72),
-              error: (_, __) => const SizedBox.shrink(),
-            ),
-
-            // --- More tools --------------------------------------------------
-            const SizedBox(height: 24),
-            Text(
-              'More ways to study',
-              style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
+            const SectionHeader(title: 'More'),
             _ToolTile(
-              icon: Icons.timer_outlined,
-              title: 'Exam simulator',
-              subtitle: 'Timed test under real exam conditions',
-              onTap: () => context.push(AppRoutes.examSimulator),
-            ),
-            _ToolTile(
-              icon: Icons.tune,
-              title: 'Custom test builder',
-              subtitle: 'Choose topics, difficulty and length',
-              onTap: () => context.push(AppRoutes.testBuilder),
+              icon: Icons.sports_esports_rounded,
+              title: 'Games',
+              subtitle: 'Fun brain games to warm up',
+              onTap: () => context.push(AppRoutes.games),
             ),
             _ToolTile(
               icon: Icons.video_library_outlined,
               title: 'Video lectures',
-              subtitle: 'Watch and take timestamp notes',
+              subtitle: 'Watch and take notes',
               onTap: () => context.push('/study/videos'),
             ),
             _ToolTile(
               icon: Icons.menu_book_outlined,
-              title: 'Formula & revision notes',
+              title: 'Revision notes',
               subtitle: 'Your quick-reference notes',
               onTap: () => context.push('/study/notes'),
             ),
             _ToolTile(
               icon: Icons.bookmarks_outlined,
-              title: 'Offline vault',
+              title: 'Saved questions',
               subtitle: 'Bookmarks and your own MCQs',
               onTap: () => context.push(AppRoutes.mcqVault),
             ),
@@ -221,53 +204,11 @@ class _LadderSection extends StatelessWidget {
       );
     }
 
-    final levels = index.ladderLevels();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (levels.length > 1)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < levels.length; i++) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: i == 0
-                          ? scheme.primary
-                          : scheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      levelLabel(levels[i]),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: i == 0 ? scheme.onPrimary : scheme.onSurface,
-                      ),
-                    ),
-                  ),
-                  if (i != levels.length - 1)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 16,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                ],
-              ],
-            ),
-          ),
-        const SizedBox(height: 14),
         SectionHeader(
-          title: 'Start from the top: choose your ${roots.first.level.toLowerCase()}',
+          title: 'Choose your ${levelLabel(roots.first.level).toLowerCase()}',
         ),
         for (var i = 0; i < roots.length; i++)
           Padding(
@@ -287,8 +228,10 @@ class _LadderSection extends StatelessWidget {
                     '${AppRoutes.browse}?parent=${Uri.encodeComponent(roots[i].id)}',
                   );
                 } else {
-                  context.push(
-                    '${AppRoutes.mcqPractice}?nodeId=${Uri.encodeComponent(roots[i].id)}&title=${Uri.encodeComponent(roots[i].title)}',
+                  startSession(
+                    context,
+                    nodeId: roots[i].id,
+                    title: roots[i].title,
                   );
                 }
               },

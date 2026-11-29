@@ -179,7 +179,8 @@ class _TopperHubBackgroundState extends State<TopperHubBackground>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          AnimatedBuilder(
+          RepaintBoundary(
+            child: AnimatedBuilder(
             animation: _controller,
             builder: (context, _) {
               final t = reduceMotion ? 0.0 : _controller.value * math.pi * 2;
@@ -220,6 +221,7 @@ class _TopperHubBackgroundState extends State<TopperHubBackground>
               );
             },
           ),
+          ),
           if (widget.enableConstellation)
             Positioned.fill(
               child: IgnorePointer(
@@ -237,7 +239,7 @@ class _TopperHubBackgroundState extends State<TopperHubBackground>
                 ),
               ),
             ),
-          widget.child,
+          RepaintBoundary(child: widget.child),
         ],
       ),
     );

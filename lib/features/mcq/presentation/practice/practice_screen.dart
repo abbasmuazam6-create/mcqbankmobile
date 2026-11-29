@@ -48,6 +48,9 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   int _sessionXp = 0;
   int? _selectedOption;
   bool _submitted = false;
+  // Answers already checked, so the student can step back and review them.
+  final Map<int, int> _answers = {};
+  final Set<int> _checked = {};
   DateTime _questionStartedAt = DateTime.now();
 
   @override
@@ -85,6 +88,8 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
       _sessionXp = 0;
       _selectedOption = null;
       _submitted = false;
+      _answers.clear();
+      _checked.clear();
       _questionStartedAt = DateTime.now();
     });
   }
@@ -115,6 +120,8 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     // Show the result immediately; saving happens in the background.
     setState(() {
       _submitted = true;
+      _answers[_currentIndex] = _selectedOption!;
+      _checked.add(_currentIndex);
       if (isCorrect) {
         _correctCount += 1;
         _combo += 1;
@@ -135,14 +142,22 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
         );
   }
 
+  void _goTo(int index) {
+    setState(() {
+      _currentIndex = index;
+      _selectedOption = _answers[index];
+      _submitted = _checked.contains(index);
+      _questionStartedAt = DateTime.now();
+    });
+  }
+
+  void _previousQuestion() {
+    if (_currentIndex > 0) _goTo(_currentIndex - 1);
+  }
+
   void _nextQuestion() {
     if (_currentIndex + 1 < _questions.length) {
-      setState(() {
-        _currentIndex += 1;
-        _selectedOption = null;
-        _submitted = false;
-        _questionStartedAt = DateTime.now();
-      });
+      _goTo(_currentIndex + 1);
     } else {
       setState(() => _finished = true);
     }
@@ -470,19 +485,34 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: _submitted
-                ? FilledButton(
-                    onPressed: _nextQuestion,
-                    child: Text(
-                      _currentIndex + 1 < _questions.length
-                          ? 'Next question'
-                          : 'See results',
-                    ),
-                  )
-                : FilledButton(
-                    onPressed: _selectedOption == null ? null : _submitCurrent,
-                    child: const Text('Check answer'),
+            child: Row(
+              children: [
+                if (_currentIndex > 0) ...[
+                  OutlinedButton.icon(
+                    onPressed: _previousQuestion,
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    label: const Text('Previous'),
                   ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: _submitted
+                      ? FilledButton(
+                          onPressed: _nextQuestion,
+                          child: Text(
+                            _currentIndex + 1 < _questions.length
+                                ? 'Next question'
+                                : 'See results',
+                          ),
+                        )
+                      : FilledButton(
+                          onPressed:
+                              _selectedOption == null ? null : _submitCurrent,
+                          child: const Text('Check answer'),
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ],

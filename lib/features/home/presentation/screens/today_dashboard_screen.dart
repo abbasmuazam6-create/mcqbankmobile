@@ -12,6 +12,8 @@ import '../../../../core/database/app_database.dart' as db;
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/theme/topper_hub_theme.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../../mcq/presentation/widgets/start_session_sheet.dart';
+import '../../../vocabulary/word_of_the_day_card.dart';
 import '../widgets/daily_goal_card.dart';
 
 class _DashboardSnapshot {
@@ -383,8 +385,11 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen>
         ctaLabel: 'Review now',
         icon: Icons.psychology_alt_rounded,
         accentColor: TopperHubColors.rose,
-        onTrigger: () => context.push(
-          '${AppRoutes.mcqPractice}?mode=mistakes&title=Mistake%20Review',
+        onTrigger: () => startSession(
+          context,
+          title: 'Mistake Review',
+          mistakes: true,
+          defaultCount: 10,
         ),
       );
     }
@@ -616,6 +621,13 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen>
                         controller: _entranceController,
                         index: 1,
                         reduceMotion: reduceMotion,
+                        child: const WordOfTheDayCard(),
+                      ),
+                      const SizedBox(height: 14),
+                      _StaggeredEntrance(
+                        controller: _entranceController,
+                        index: 1,
+                        reduceMotion: reduceMotion,
                         child: Row(
                           children: [
                             Expanded(
@@ -628,8 +640,11 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen>
                                     : TopperHubColors.emerald,
                                 palette: palette,
                                 reduceMotion: reduceMotion,
-                                onTap: () => context.push(
-                                  '${AppRoutes.mcqPractice}?mode=mistakes&title=Mistake%20Review',
+                                onTap: () => startSession(
+                                  context,
+                                  title: 'Mistake Review',
+                                  mistakes: true,
+                                  defaultCount: 10,
                                 ),
                               ),
                             ),
@@ -656,10 +671,13 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen>
                         child: _WaterStudyModesGrid(
                           palette: palette,
                           onPractice: () => context.go(AppRoutes.studyHub),
-                          onExam: () => context.push(AppRoutes.examSimulator),
+                          onExam: () => context.push(AppRoutes.testBuilder),
                           onCustomTest: () => context.push(AppRoutes.testBuilder),
-                          onMistakes: () => context.push(
-                            '${AppRoutes.mcqPractice}?mode=mistakes&title=Mistake%20Review',
+                          onMistakes: () => startSession(
+                            context,
+                            title: 'Mistake Review',
+                            mistakes: true,
+                            defaultCount: 10,
                           ),
                           onVault: () => context.push(AppRoutes.mcqVault),
                           onAnalytics: () => context.push('/analytics'),

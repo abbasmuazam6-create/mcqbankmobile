@@ -189,7 +189,7 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
             min: 5,
             max: 200,
             divisions: 39,
-            value: _questionCount.toDouble().clamp(5, 200),
+            value: _questionCount.clamp(5, 200).toDouble(),
             label: '$_questionCount',
             onChanged: (v) => setState(() => _questionCount = v.round()),
           ),
@@ -244,7 +244,7 @@ class _TestBuilderScreenState extends ConsumerState<TestBuilderScreen> {
               min: 1,
               max: 180,
               divisions: 179,
-              value: minutes.toDouble().clamp(1, 180),
+              value: minutes.clamp(1, 180).toDouble(),
               label: '$minutes min',
               onChanged: (v) => setState(() {
                 _minutes = v.round();

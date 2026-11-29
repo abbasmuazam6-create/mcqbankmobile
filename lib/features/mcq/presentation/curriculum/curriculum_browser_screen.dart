@@ -1,3 +1,4 @@
+import '../widgets/start_session_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -42,10 +43,7 @@ class _CurriculumBrowserScreenState
   }
 
   void _practice(db.CurriculumNode node, {bool timed = false}) {
-    final path = timed ? AppRoutes.examSimulator : AppRoutes.mcqPractice;
-    context.push(
-      '$path?nodeId=${Uri.encodeComponent(node.id)}&title=${Uri.encodeComponent(node.title)}',
-    );
+    startSession(context, nodeId: node.id, title: node.title);
   }
 
   void _open(db.CurriculumNode node, NodeIndex index) {

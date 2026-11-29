@@ -1,3 +1,4 @@
+import '../../../mcq/presentation/widgets/start_session_sheet.dart';
 import 'dart:convert';
 import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
@@ -235,8 +236,10 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
               const Spacer(),
               if (_video != null && _video!.nodeId.isNotEmpty)
                 OutlinedButton.icon(
-                  onPressed: () => context.push(
-                    '${AppRoutes.mcqPractice}?nodeId=${Uri.encodeComponent(_video!.nodeId)}',
+                  onPressed: () => startSession(
+                    context,
+                    nodeId: _video!.nodeId,
+                    title: _video!.title,
                   ),
                   icon: const Icon(Icons.quiz_outlined),
                   label: const Text('Chapter MCQs'),
