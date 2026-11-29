@@ -12,6 +12,7 @@ abstract final class AppRoutes {
   static const String customMcqCreator = '/mcq/create';
   static const String videoPlayer = '/study/video';
   static const String curriculum = '/study/curriculum';
+  static const String leaderboard = '/study/leaderboard';
   static const String games = '/study/games';
   static const String browse = '/study/browse';
   static const String notes = '/study/notes';

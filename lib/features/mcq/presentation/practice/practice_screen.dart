@@ -1,3 +1,4 @@
+import '../../../../core/web/web_progress_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/theme/app_colors.dart';
@@ -51,6 +52,8 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
   // Answers already checked, so the student can step back and review them.
   final Map<int, int> _answers = {};
   final Set<int> _checked = {};
+  bool _reported = false;
+  DateTime _sessionStart = DateTime.now();
   DateTime _questionStartedAt = DateTime.now();
 
   @override
@@ -90,6 +93,8 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
       _submitted = false;
       _answers.clear();
       _checked.clear();
+      _reported = false;
+      _sessionStart = DateTime.now();
       _questionStartedAt = DateTime.now();
     });
   }
@@ -151,6 +156,29 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     });
   }
 
+  /// Sends the finished (or abandoned) session to the same place the web app
+  /// writes to, so history, mistakes and the leaderboard match across devices.
+  void _report() {
+    if (_reported || _answers.isEmpty) return;
+    _reported = true;
+    final items = [
+      for (final e in _answers.entries)
+        AnsweredQuestion(_questions[e.key], e.value),
+    ];
+    ref.read(webProgressServiceProvider).recordSession(
+          mode: widget.mistakesOnly ? 'mistakes' : 'practice',
+          title: _screenTitle,
+          answers: items,
+          durationSec: DateTime.now().difference(_sessionStart).inSeconds,
+        );
+  }
+
+  @override
+  void dispose() {
+    _report();
+    super.dispose();
+  }
+
   void _previousQuestion() {
     if (_currentIndex > 0) _goTo(_currentIndex - 1);
   }
@@ -159,6 +187,7 @@ class _PracticeScreenState extends ConsumerState<PracticeScreen> {
     if (_currentIndex + 1 < _questions.length) {
       _goTo(_currentIndex + 1);
     } else {
+      _report();
       setState(() => _finished = true);
     }
   }

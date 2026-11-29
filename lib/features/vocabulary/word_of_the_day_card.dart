@@ -63,13 +63,21 @@ class WordOfTheDayCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () => context.push(AppRoutes.games),
-                icon: const Icon(Icons.sports_esports_rounded, size: 18),
-                label: const Text('Play word games'),
-              ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 4,
+              children: [
+                TextButton.icon(
+                  onPressed: () => context.push(AppRoutes.leaderboard),
+                  icon: const Icon(Icons.emoji_events_rounded, size: 18),
+                  label: const Text('Leaderboard'),
+                ),
+                TextButton.icon(
+                  onPressed: () => context.push(AppRoutes.games),
+                  icon: const Icon(Icons.sports_esports_rounded, size: 18),
+                  label: const Text('Play games'),
+                ),
+              ],
             ),
           ],
         ),

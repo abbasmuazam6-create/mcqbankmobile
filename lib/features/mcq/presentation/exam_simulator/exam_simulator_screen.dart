@@ -1,3 +1,5 @@
+import '../../../../core/providers/core_providers.dart';
+import '../../../../core/web/web_progress_service.dart';
 import 'dart:async';
 import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
@@ -135,6 +137,19 @@ class _ExamSimulatorScreenState extends ConsumerState<ExamSimulatorScreen> {
         timeTakenSec: perQuestionSec,
       );
     }
+
+    // Same history / mistakes / leaderboard records the web app writes.
+    ref.read(webProgressServiceProvider).recordSession(
+          mode: 'exam',
+          title: (widget.title?.trim().isNotEmpty ?? false)
+              ? widget.title!.trim()
+              : 'Timed test',
+          answers: [
+            for (var i = 0; i < _questions.length; i++)
+              AnsweredQuestion(_questions[i], _answersByIndex[i] ?? -1),
+          ],
+          durationSec: totalElapsed,
+        );
   }
 
   @override

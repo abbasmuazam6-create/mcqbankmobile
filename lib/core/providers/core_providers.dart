@@ -5,6 +5,7 @@ import '../database/app_database.dart';
 import '../database/database_connection.dart';
 import '../network/connectivity_service.dart';
 import '../offline/firestore_sync_gateway.dart';
+import '../web/web_progress_service.dart';
 import '../offline/sync_engine.dart';
 import '../offline/sync_queue.dart';
 import 'package:flutter/material.dart';
@@ -57,5 +58,12 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
     database: ref.watch(appDatabaseProvider),
     remoteGateway: ref.watch(syncRemoteGatewayProvider),
     connectivity: ref.watch(connectivityServiceProvider),
+  );
+});
+
+final webProgressServiceProvider = Provider<WebProgressService>((ref) {
+  return WebProgressService(
+    ref.watch(firebaseFirestoreProvider),
+    ref.watch(firebaseAuthProvider),
   );
 });

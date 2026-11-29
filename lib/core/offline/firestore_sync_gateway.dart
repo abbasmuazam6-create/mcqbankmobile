@@ -430,6 +430,68 @@ class FirestoreSyncGateway implements SyncRemoteGateway {
     } catch (e) {
       debugPrint('FirestoreSyncGateway: web mistakes pull skipped: $e');
     }
+    try {
+      await _pullWebAttempts(uid);
+    } catch (e) {
+      debugPrint('FirestoreSyncGateway: web attempts pull skipped: $e');
+    }
+  }
+
+  /// Imports the student's test history from the web app (`attempts` +
+  /// `attemptDetails`) as per-question attempts, so progress, accuracy and
+  /// streaks match on both. Results the mobile app itself wrote
+  /// (`source: mobile`) are skipped to avoid double counting.
+  Future<void> _pullWebAttempts(String uid) async {
+    final snap = await _firestore
+        .collection('attempts')
+        .where('uid', isEqualTo: uid)
+        .get();
+    final docs = snap.docs
+        .where((d) => d.data()['source'] != 'mobile')
+        .toList()
+      ..sort((a, b) => _parseEpochMs(b.data()['createdAt'])
+          .compareTo(_parseEpochMs(a.data()['createdAt'])));
+
+    var imported = 0;
+    for (final doc in docs.take(80)) {
+      final firstId = 'web_${doc.id}_0';
+      final already = await (_db.select(_db.attempts)
+            ..where((t) => t.id.equals(firstId)))
+          .getSingleOrNull();
+      if (already != null) continue;
+
+      final details =
+          await _firestore.collection('attemptDetails').doc(doc.id).get();
+      final qs = details.data()?['qs'];
+      if (qs is! List) continue;
+      final at = _parseDate(doc.data()['createdAt']);
+
+      await _db.transaction(() async {
+        for (var i = 0; i < qs.length; i++) {
+          final q = qs[i];
+          if (q is! Map) continue;
+          final chosen = (q['chosen'] as num?)?.toInt() ?? -1;
+          final questionId = (q['id'] ?? '').toString();
+          if (chosen < 0 || questionId.isEmpty) continue;
+          final correct = (q['correct'] as num?)?.toInt() ?? -2;
+          await _db.into(_db.attempts).insert(
+                db.AttemptsCompanion.insert(
+                  id: 'web_${doc.id}_$i',
+                  questionId: questionId,
+                  selectedIndex: chosen,
+                  isCorrect: chosen == correct,
+                  mode: 'web',
+                  timeTakenSec: const Value(0),
+                  attemptedAt: at,
+                  isSynced: const Value(true),
+                ),
+                mode: InsertMode.insertOrIgnore,
+              );
+        }
+      });
+      imported++;
+    }
+    debugPrint('FirestoreSyncGateway: imported $imported web tests');
   }
 
   /// Imports `users/{uid}/wrong/*` written by the web app. The document id (or

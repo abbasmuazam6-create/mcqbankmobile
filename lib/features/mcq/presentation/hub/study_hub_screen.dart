@@ -126,6 +126,12 @@ class _StudyHubScreenState extends ConsumerState<StudyHubScreen> {
             const SizedBox(height: 24),
             const SectionHeader(title: 'More'),
             _ToolTile(
+              icon: Icons.emoji_events_rounded,
+              title: 'Leaderboard',
+              subtitle: 'See how you rank against other students',
+              onTap: () => context.push(AppRoutes.leaderboard),
+            ),
+            _ToolTile(
               icon: Icons.sports_esports_rounded,
               title: 'Games',
               subtitle: 'Fun brain games to warm up',
