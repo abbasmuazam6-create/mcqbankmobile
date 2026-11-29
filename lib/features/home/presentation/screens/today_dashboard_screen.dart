@@ -623,6 +623,35 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen>
                         reduceMotion: reduceMotion,
                         child: const WordOfTheDayCard(),
                       ),
+                      const SizedBox(height: 22),
+                      _StaggeredEntrance(
+                        controller: _entranceController,
+                        index: 2,
+                        reduceMotion: reduceMotion,
+                        child: _WaterStudyModesGrid(
+                          palette: palette,
+                          onPractice: () => context.go(AppRoutes.studyHub),
+                          onGames: () => context.push(AppRoutes.games),
+                          onCustomTest: () => context.push(AppRoutes.testBuilder),
+                          onMistakes: () => startSession(
+                            context,
+                            title: 'Mistake Review',
+                            mistakes: true,
+                            defaultCount: 10,
+                          ),
+                          onLeaderboard: () => context.push(AppRoutes.leaderboard),
+                          onAnalytics: () => context.push('/analytics'),
+                        ),
+                      ),
+                    ];
+
+                    final rightColumn = <Widget>[
+                      _StaggeredEntrance(
+                        controller: _entranceController,
+                        index: 1,
+                        reduceMotion: reduceMotion,
+                        child: const DailyGoalCard(),
+                      ),
                       const SizedBox(height: 14),
                       _StaggeredEntrance(
                         controller: _entranceController,
@@ -662,35 +691,6 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen>
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(height: 22),
-                      _StaggeredEntrance(
-                        controller: _entranceController,
-                        index: 2,
-                        reduceMotion: reduceMotion,
-                        child: _WaterStudyModesGrid(
-                          palette: palette,
-                          onPractice: () => context.go(AppRoutes.studyHub),
-                          onExam: () => context.push(AppRoutes.testBuilder),
-                          onCustomTest: () => context.push(AppRoutes.testBuilder),
-                          onMistakes: () => startSession(
-                            context,
-                            title: 'Mistake Review',
-                            mistakes: true,
-                            defaultCount: 10,
-                          ),
-                          onVault: () => context.push(AppRoutes.mcqVault),
-                          onAnalytics: () => context.push('/analytics'),
-                        ),
-                      ),
-                    ];
-
-                    final rightColumn = <Widget>[
-                      _StaggeredEntrance(
-                        controller: _entranceController,
-                        index: 1,
-                        reduceMotion: reduceMotion,
-                        child: const DailyGoalCard(),
                       ),
                       const SizedBox(height: 22),
                       _StaggeredEntrance(
@@ -1344,19 +1344,19 @@ class _WaterStudyModesGrid extends StatelessWidget {
   const _WaterStudyModesGrid({
     required this.palette,
     required this.onPractice,
-    required this.onExam,
+    required this.onGames,
     required this.onCustomTest,
     required this.onMistakes,
-    required this.onVault,
+    required this.onLeaderboard,
     required this.onAnalytics,
   });
 
   final TopperHubSurfacePalette palette;
   final VoidCallback onPractice;
-  final VoidCallback onExam;
+  final VoidCallback onGames;
   final VoidCallback onCustomTest;
   final VoidCallback onMistakes;
-  final VoidCallback onVault;
+  final VoidCallback onLeaderboard;
   final VoidCallback onAnalytics;
 
   @override
@@ -1370,15 +1370,15 @@ class _WaterStudyModesGrid extends StatelessWidget {
       onPractice,
       ),
       (
-      'Exam',
-      'Timed mock',
-      Icons.timer_outlined,
+      'Games',
+      'Play and learn',
+      Icons.sports_esports_rounded,
       TopperHubColors.amber,
-      onExam,
+      onGames,
       ),
       (
-      'Custom test',
-      'Mix chapters',
+      'Create a test',
+      'Step by step',
       Icons.tune_rounded,
       TopperHubColors.emerald,
       onCustomTest,
@@ -1391,11 +1391,11 @@ class _WaterStudyModesGrid extends StatelessWidget {
       onMistakes,
       ),
       (
-      'Vault',
-      'Bookmarks',
-      Icons.bookmarks_outlined,
+      'Leaderboard',
+      'Your rank',
+      Icons.emoji_events_rounded,
       TopperHubColors.violet,
-      onVault,
+      onLeaderboard,
       ),
       (
       'Stats',
