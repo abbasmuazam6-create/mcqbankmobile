@@ -82,6 +82,67 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     }
   }
 
+  Future<void> _forgotPassword() async {
+    final ctrl = TextEditingController(text: _emailCtrl.text.trim());
+    final email = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset your password'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Enter your account email and we will send you a link to choose a new password.',
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(
+                labelText: 'Email',
+                prefixIcon: Icon(Icons.mail_outline),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Send link'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (email == null || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String m) => messenger.showSnackBar(
+          SnackBar(behavior: SnackBarBehavior.floating, content: Text(m)),
+        );
+
+    if (!email.contains('@')) {
+      say('Enter a valid email address first.');
+      return;
+    }
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      say('Reset link sent to $email. Check your inbox (and spam folder).');
+    } on FirebaseAuthException catch (e) {
+      say(e.code == 'user-not-found'
+          ? 'No account found with that email.'
+          : _friendlyError(e));
+    } catch (_) {
+      say('Could not send the reset email. Please try again.');
+    }
+  }
+
   String _friendlyError(FirebaseAuthException e) {
     switch (e.code) {
       case 'invalid-credential':
@@ -201,52 +262,59 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                               children: [
                                 Center(
                                   child: Container(
-                                    padding: const EdgeInsets.all(18),
+                                    width: 104,
+                                    height: 104,
+                                    padding: const EdgeInsets.all(10),
                                     decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
                                       gradient: LinearGradient(
                                         begin: Alignment.topLeft,
                                         end: Alignment.bottomRight,
                                         colors: [
                                           TopperHubColors.indigo
-                                              .withValues(alpha: 0.24),
+                                              .withValues(alpha: 0.14),
                                           TopperHubColors.cyan
-                                              .withValues(alpha: 0.18),
+                                              .withValues(alpha: 0.16),
                                         ],
                                       ),
-                                      borderRadius: BorderRadius.circular(22),
                                       border: Border.all(
                                         color: TopperHubColors.cyan
                                             .withValues(alpha: 0.35),
                                       ),
                                     ),
-                                    child: Icon(
-                                      Icons.school_rounded,
-                                      size: 40,
-                                      color: isDark
-                                          ? TopperHubColors.sky
-                                          : TopperHubColors.indigoDeep,
+                                    child: Image.asset(
+                                      'assets/logo.png',
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, __, ___) => Icon(
+                                        Icons.school_rounded,
+                                        size: 44,
+                                        color: isDark
+                                            ? TopperHubColors.sky
+                                            : TopperHubColors.indigoDeep,
+                                      ),
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 20),
+                                const SizedBox(height: 18),
                                 Text(
-                                  'Welcome back',
+                                  'Your next topper moment starts here',
                                   textAlign: TextAlign.center,
-                                  style: textTheme.headlineMedium?.copyWith(
+                                  style: textTheme.headlineSmall?.copyWith(
                                     fontWeight: FontWeight.w800,
                                     letterSpacing: -0.5,
+                                    height: 1.15,
                                     color: palette.textPrimary,
                                   ),
                                 ),
-                                const SizedBox(height: 6),
+                                const SizedBox(height: 8),
                                 Text(
-                                  'Sign in to continue your preparation',
+                                  'Sign in to pick up your practice right where you left off.',
                                   textAlign: TextAlign.center,
                                   style: textTheme.bodyMedium?.copyWith(
                                     color: palette.textSecondary,
                                   ),
                                 ),
-                                const SizedBox(height: 28),
+                                const SizedBox(height: 24),
                                 AuthFormField(
                                   controller: _emailCtrl,
                                   icon: Icons.mail_outline,
@@ -268,6 +336,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                   validator: (v) => (v == null || v.length < 6)
                                       ? 'Minimum 6 characters'
                                       : null,
+                                ),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton(
+                                    onPressed: _loading ? null : _forgotPassword,
+                                    child: Text(
+                                      'Forgot password?',
+                                      style: TextStyle(
+                                        color: isDark
+                                            ? TopperHubColors.sky
+                                            : TopperHubColors.indigoDeep,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                                 if (_error != null) ...[
                                   const SizedBox(height: 12),

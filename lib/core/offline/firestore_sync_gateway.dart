@@ -1,3 +1,4 @@
+import '../web/youtube_utils.dart';
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:drift/drift.dart' hide Query;
@@ -369,7 +370,7 @@ class FirestoreSyncGateway implements SyncRemoteGateway {
         final updatedAtMs = _parseEpochMs(data['updatedAt']);
         if (updatedAtMs > latestMs) latestMs = updatedAtMs;
 
-        final url = (data['videoUrl'] ?? data['url'] ?? '').toString();
+        final url = videoUrlFromDoc(data);
         if (url.isEmpty) continue;
 
         final duration =

@@ -540,7 +540,9 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen>
               ],
             ),
             actions: [
-              IconButton(
+              TutorialTarget(
+                id: 'theme_toggle',
+                child: IconButton(
                 tooltip: isDark ? 'Switch to light mode' : 'Switch to dark mode',
                 onPressed: _toggleThemeMode,
                 icon: AnimatedSwitcher(
@@ -555,6 +557,7 @@ class _TodayDashboardScreenState extends ConsumerState<TodayDashboardScreen>
                     color: isDark ? TopperHubColors.amber : TopperHubColors.indigo,
                   ),
                 ),
+              ),
               ),
               IconButton(
                 tooltip: 'Sync now',

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
+import 'package:youtube_player_iframe/youtube_player_iframe.dart';
+import '../../../../core/web/youtube_utils.dart';
 import '../../../../app/router/routes.dart';
 import '../../../../core/database/app_database.dart' as db;
 import '../../../../core/providers/core_providers.dart';
@@ -23,6 +25,7 @@ class VideoPlayerScreen extends ConsumerStatefulWidget {
 class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   db.Video? _video;
   VideoPlayerController? _controller;
+  YoutubePlayerController? _yt;
   List<TimestampNote> _notes = [];
   double _playbackSpeed = 1.0;
   bool _audioOnlyMode = false;
@@ -48,7 +51,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         final remote = await ref
             .read(videoRemoteDataSourceProvider)
             .fetchVideo(widget.videoId);
-        final url = (remote?['videoUrl'] ?? remote?['url'] ?? '').toString();
+        final url = remote == null ? '' : videoUrlFromDoc(remote);
         if (remote != null && url.isNotEmpty) {
           final seconds =
               ((remote['durationSec'] ?? remote['durationSeconds']) as num?)
@@ -83,6 +86,30 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
         .map((e) => TimestampNote.fromJson(e as Map<String, dynamic>))
         .toList();
 
+    final ytId = parseYouTubeId(row.videoUrl);
+    if (ytId != null) {
+      final yt = YoutubePlayerController.fromVideoId(
+        videoId: ytId,
+        autoPlay: true,
+        startSeconds: row.lastPositionSec.toDouble(),
+        params: const YoutubePlayerParams(
+          showFullscreenButton: true,
+          strictRelatedVideos: true,
+        ),
+      );
+      if (!mounted) {
+        await yt.close();
+        return;
+      }
+      setState(() {
+        _video = row;
+        _notes = decodedNotes;
+        _yt = yt;
+        _ready = true;
+      });
+      return;
+    }
+
     final controller = VideoPlayerController.networkUrl(Uri.parse(row.videoUrl));
     try {
       await controller.initialize();
@@ -109,10 +136,18 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   Future<void> _persistProgressAndNotes() async {
     final video = _video;
     final controller = _controller;
-    if (video == null || controller == null) return;
+    final yt = _yt;
+    if (video == null || (controller == null && yt == null)) return;
 
     final database = ref.read(appDatabaseProvider);
-    final posSec = controller.value.position.inSeconds;
+    var posSec = 0;
+    if (controller != null) {
+      posSec = controller.value.position.inSeconds;
+    } else if (yt != null) {
+      try {
+        posSec = (await yt.currentTime).round();
+      } catch (_) {}
+    }
 
     await (database.update(database.videos)..where((v) => v.id.equals(video.id))).write(
       db.VideosCompanion(
@@ -124,17 +159,30 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
 
   Future<void> _cycleSpeed() async {
     final controller = _controller;
-    if (controller == null) return;
+    final yt = _yt;
+    if (controller == null && yt == null) return;
     const speeds = [1.0, 1.25, 1.5, 2.0];
     final next = speeds[(speeds.indexOf(_playbackSpeed) + 1) % speeds.length];
-    await controller.setPlaybackSpeed(next);
+    if (controller != null) {
+      await controller.setPlaybackSpeed(next);
+    } else {
+      await yt!.setPlaybackRate(next);
+    }
     setState(() => _playbackSpeed = next);
   }
 
   Future<void> _promptAddNote() async {
     final controller = _controller;
-    if (controller == null) return;
-    final currentSec = controller.value.position.inSeconds;
+    final yt = _yt;
+    if (controller == null && yt == null) return;
+    var currentSec = 0;
+    if (controller != null) {
+      currentSec = controller.value.position.inSeconds;
+    } else {
+      try {
+        currentSec = (await yt!.currentTime).round();
+      } catch (_) {}
+    }
     final textCtrl = TextEditingController();
 
     final savedText = await showDialog<String>(
@@ -169,6 +217,7 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
   void dispose() {
     _persistProgressAndNotes();
     _controller?.dispose();
+    _yt?.close();
     super.dispose();
   }
 
@@ -193,6 +242,8 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
       ),
       body: _error != null
           ? Center(child: Text(_error!))
+          : _yt != null
+          ? _buildYoutubeBody(_yt!)
           : !_ready || controller == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -255,6 +306,49 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  void _seek(int sec) {
+    final yt = _yt;
+    if (yt != null) {
+      yt.seekTo(seconds: sec.toDouble(), allowSeekAhead: true);
+    } else {
+      _controller?.seekTo(Duration(seconds: sec));
+    }
+  }
+
+  Widget _buildYoutubeBody(YoutubePlayerController yt) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: YoutubePlayer(controller: yt, aspectRatio: 16 / 9),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            const Spacer(),
+            if (_video != null && _video!.nodeId.isNotEmpty)
+              OutlinedButton.icon(
+                onPressed: () => startSession(
+                  context,
+                  nodeId: _video!.nodeId,
+                  title: _video!.title,
+                ),
+                icon: const Icon(Icons.quiz_outlined),
+                label: const Text('Chapter MCQs'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        TimestampNoteWidget(
+          notes: _notes,
+          onSeekToSeconds: _seek,
+          onAddNote: _promptAddNote,
+        ),
+      ],
     );
   }
 }

@@ -118,10 +118,10 @@ void _goHome(GoRouter r) => r.go(AppRoutes.home);
 
 final List<TutorialStep> tutorialSteps = [
   TutorialStep(
-    title: "Hi, I'm your Mentor! 👋",
-    text: "I'll walk you through the app. I point, you tap. "
-        'It takes about two minutes and you will practise your first questions.',
-    nextLabel: "Let's start!",
+    targetId: 'theme_toggle',
+    title: "Hi, I'm your Mentor! 👋 Pick your look",
+    text: 'First, choose how the app looks. Tap this button to switch between '
+        'light and dark mode. You can change it any time.',
     onEnter: _goHome,
   ),
   const TutorialStep(

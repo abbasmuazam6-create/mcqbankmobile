@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/web/youtube_utils.dart';
 import '../../data/datasources/video_remote_ds.dart';
 
 class FirestoreVideoItem {
@@ -29,8 +30,8 @@ class FirestoreVideoItem {
     return FirestoreVideoItem(
       id: (map['id'] ?? '').toString(),
       title: (map['title'] ?? 'Untitled Lecture').toString(),
-      chapterTitle: (map['chapterTitle'] ?? map['subject'] ?? 'General').toString(),
-      videoUrl: (map['videoUrl'] ?? map['url'] ?? '').toString(),
+      chapterTitle: (map['chapterTitle'] ?? map['subject'] ?? map['channel'] ?? 'General').toString(),
+      videoUrl: videoUrlFromDoc(map),
       durationLabel: duration,
     );
   }

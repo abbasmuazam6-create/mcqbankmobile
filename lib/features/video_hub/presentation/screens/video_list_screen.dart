@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../app/router/routes.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/web/youtube_utils.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../providers/video_providers.dart';
 
@@ -59,16 +60,33 @@ class VideoListScreen extends ConsumerWidget {
                       child: Row(
                         children: [
                           Container(
-                            width: 76,
+                            width: 96,
                             height: 56,
+                            clipBehavior: Clip.antiAlias,
                             decoration: BoxDecoration(
                               color: color.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Icon(
-                              Icons.play_circle_fill_rounded,
-                              color: color,
-                              size: 32,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (parseYouTubeId(video.videoUrl) != null)
+                                  Image.network(
+                                    'https://img.youtube.com/vi/${parseYouTubeId(video.videoUrl)}/mqdefault.jpg',
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) =>
+                                        const SizedBox.shrink(),
+                                  ),
+                                Center(
+                                  child: Icon(
+                                    Icons.play_circle_fill_rounded,
+                                    color: parseYouTubeId(video.videoUrl) != null
+                                        ? Colors.white
+                                        : color,
+                                    size: 32,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(width: 14),

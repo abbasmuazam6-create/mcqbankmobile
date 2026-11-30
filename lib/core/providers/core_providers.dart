@@ -10,9 +10,9 @@ import '../offline/sync_engine.dart';
 import '../offline/sync_queue.dart';
 import 'package:flutter/material.dart';
 
-/// Defaults to dark mode and supports toggling between dark and light mode.
+/// Defaults to light mode and supports toggling between light and dark mode.
 final dashboardThemeModeProvider = StateProvider<ThemeMode>(
-      (ref) => ThemeMode.dark,
+      (ref) => ThemeMode.light,
 );
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = openAppDatabase();
