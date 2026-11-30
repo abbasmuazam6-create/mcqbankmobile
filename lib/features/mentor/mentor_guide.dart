@@ -36,7 +36,7 @@ class _MentorHostState extends ConsumerState<MentorHost> {
     var seen = false;
     try {
       final prefs = await SharedPreferences.getInstance();
-      seen = prefs.getBool('mentor_tour_done_$uid') ?? false;
+      seen = prefs.getBool('mentor_tour_v2_$uid') ?? false;
     } catch (_) {}
     if (seen || !mounted) return;
     // Let the Home screen finish its first layout before spotlighting it.
@@ -44,7 +44,7 @@ class _MentorHostState extends ConsumerState<MentorHost> {
     if (!mounted) return;
     TutorialController.instance.start(
       GoRouter.of(context),
-      prefsKey: 'mentor_tour_done_$uid',
+      prefsKey: 'mentor_tour_v2_$uid',
     );
   }
 
@@ -286,7 +286,7 @@ Future<void> showMentorHelp(BuildContext context, int tabIndex) {
                 TutorialController.instance.start(
                   router,
                   prefsKey:
-                      'mentor_tour_done_${ProviderScope.containerOf(context).read(currentUserIdProvider)}',
+                      'mentor_tour_v2_${ProviderScope.containerOf(context).read(currentUserIdProvider)}',
                 );
               },
               icon: const Icon(Icons.replay_rounded),
