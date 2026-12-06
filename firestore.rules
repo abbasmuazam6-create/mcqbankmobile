@@ -164,6 +164,18 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // Study materials (notes / PDFs / links) shown on the web app's chapter page
+    match /materials/{id} {
+      allow read: if isActive();
+      allow write: if isStaff();
+    }
+
+    // Exam syllabi ("Exam Prep" tests): staff define them, students read the active ones.
+    match /examSyllabi/{id} {
+      allow read: if isActive() && (resource.data.status == 'active' || isStaff());
+      allow write: if isStaff();
+    }
+
     // ---------- Leaderboard ----------
     // Public ranking data (name + score only). Any active student can read the
     // board; each student may only write their own entry; staff can manage all.
